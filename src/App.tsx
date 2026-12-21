@@ -440,7 +440,10 @@ export default function App() {
             <div className="flex shrink-0 items-center rounded-xl bg-black/15 p-0.5">
               <button
                 type="button"
-                onClick={() => setLang('zh')}
+                onClick={() => {
+                  saveLanguage('zh');
+                  setLang('zh');
+                }}
                 className={`min-h-[32px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${
                   lang === 'zh'
                     ? 'bg-white text-[#5C6423]'
@@ -451,7 +454,10 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setLang('en')}
+                onClick={() => {
+                  saveLanguage('en');
+                  setLang('en');
+                }}
                 className={`min-h-[32px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${
                   lang === 'en'
                     ? 'bg-white text-[#5C6423]'
@@ -528,8 +534,18 @@ export default function App() {
             settings={settings}
             theme={theme}
             lang={lang}
-            onChangeTheme={setTheme}
-            onSave={setSettings}
+            onChangeTheme={(nextTheme) => {
+              saveTheme(nextTheme);
+              document.documentElement.classList.toggle(
+                'dark',
+                nextTheme === 'dark'
+              );
+              setTheme(nextTheme);
+            }}
+            onSave={(nextSettings) => {
+              saveSettings(nextSettings);
+              setSettings(nextSettings);
+            }}
           />
         )}
 

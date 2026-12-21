@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpDown,
   Check,
   CheckCircle2,
   Copy,
@@ -161,12 +162,49 @@ export function CustomersPage({
   const t = TEXT[lang];
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortOpen, setSortOpen] = useState(false);
+  const [sortBy, setSortBy] = useState<
+    'in_progress_first' | 'closed_first' | 'unsold_first'
+  >('in_progress_first');
+  const sortMenuRef = useRef<HTMLDivElement>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | CustomerStatus>('all');
   const [areaFilter, setAreaFilter] = useState<string>('all');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [noDebtModalName, setNoDebtModalName] = useState<string | null>(null);
   const [copiedCustomerId, setCopiedCustomerId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!sortOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        sortMenuRef.current &&
+        !sortMenuRef.current.contains(e.target as Node)
+      ) {
+        setSortOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [sortOpen]);
+
+  const sortOptions: {
+    id: 'in_progress_first' | 'closed_first' | 'unsold_first';
+    label: string;
+  }[] = [
+    {
+      id: 'in_progress_first',
+      label: lang === 'zh' ? '从销售中开始 (默认)' : 'In Progress First (Default)',
+    },
+    {
+      id: 'closed_first',
+      label: lang === 'zh' ? '从已成交开始' : 'Closed First',
+    },
+    {
+      id: 'unsold_first',
+      label: lang === 'zh' ? '从未销售开始' : 'Unsold First',
+    },
+  ];
 
   // Bulk Upload modal state
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -225,8 +263,18 @@ export function CustomersPage({
         }
         return true;
       })
-      .sort((a, b) => b.createdAt - a.createdAt);
-  }, [customers, statusFilter, areaFilter, searchQuery]);
+      .sort((a, b) => {
+        const rankMap: Record<CustomerStatus, number> =
+          sortBy === 'closed_first'
+            ? { closed: 0, in_progress: 1, unsold: 2 }
+            : sortBy === 'in_progress_first'
+            ? { in_progress: 0, closed: 1, unsold: 2 }
+            : { unsold: 0, in_progress: 1, closed: 2 };
+        const diff = rankMap[a.status] - rankMap[b.status];
+        if (diff !== 0) return diff;
+        return b.createdAt - a.createdAt;
+      });
+  }, [customers, statusFilter, areaFilter, searchQuery, sortBy]);
 
   const getClosedDateForCurrentMonth = () => {
     const today = new Date().toISOString().slice(0, 10);
@@ -435,6 +483,50 @@ export function CustomersPage({
               >
                 <X className="h-3.5 w-3.5" />
               </button>
+            )}
+          </div>
+
+          {/* Sort Icon + Dropdown Menu (left of Filter) */}
+          <div ref={sortMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setSortOpen((o) => !o)}
+              aria-label={lang === 'zh' ? '排序' : 'Sort'}
+              className={`flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-2xl border transition-colors ${
+                sortOpen || sortBy !== 'in_progress_first'
+                  ? 'border-[#8F9A3C] bg-[#F3F5E7] text-[#5C6423]'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <ArrowUpDown className="h-4 w-4 shrink-0" />
+            </button>
+
+            {sortOpen && (
+              <div className="absolute right-0 top-[calc(100%+6px)] z-30 w-44 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-lg">
+                {sortOptions.map((opt) => {
+                  const active = sortBy === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setSortBy(opt.id);
+                        setSortOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 whitespace-nowrap px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-[#F3F5E7] text-[#5C6423]'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="whitespace-nowrap">{opt.label}</span>
+                      {active && (
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[#8F9A3C]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
 

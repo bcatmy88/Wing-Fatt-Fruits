@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, CheckCircle2, Moon, Save, Sun, Trash2, Upload } from 'lucide-react';
 import { Language, StoreSettings, ThemeMode } from '../types';
 import { resizeImageToDataUrl } from '../utils/accounting';
@@ -37,6 +37,18 @@ export function SettingsPage({
     settings.bankAccountName ?? ''
   );
   const [savedToast, setSavedToast] = useState(false);
+
+  useEffect(() => {
+    setStoreNameZh(settings.storeNameZh);
+    setStoreNameEn(settings.storeNameEn);
+    setAddress(settings.address ?? '');
+    setSsmNumber(settings.ssmNumber ?? '');
+    setPhone(settings.phone ?? '');
+    setLogoDataUrl(settings.logoDataUrl);
+    setBankName(settings.bankName ?? '');
+    setBankAccountNumber(settings.bankAccountNumber ?? '');
+    setBankAccountName(settings.bankAccountName ?? '');
+  }, [settings]);
 
   const handleLogoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
