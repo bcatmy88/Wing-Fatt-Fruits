@@ -1,0 +1,412 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Poppins", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-brand: #8F9A3C;
+  --color-brand-dark: #7A8430;
+  --color-brand-light: #F3F5E7;
+  --color-brand-border: #D9DFB2;
+  --color-income: #2E6F36;
+  --color-income-soft: #EEF6EF;
+  --color-expense: #B42336;
+  --color-expense-soft: #FDF2F3;
+  --color-expense-border: #F0C9CF;
+  --color-profit: #9B6A12;
+  --color-bank: #1B5E8A;
+  --color-bank-soft: #EDF5FA;
+  --color-cash: #1F6F5C;
+  --color-cash-soft: #EDF7F4;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: "Poppins", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: #FFFFFF;
+    color: #1A1D18;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Fixed theme preview swatches inside Settings (immune to active theme) */
+.theme-swatch-light {
+  background-color: #f4f6f0 !important;
+}
+.theme-swatch-light .bg-white {
+  background-color: #ffffff !important;
+}
+.theme-swatch-light .bg-slate-200 {
+  background-color: #cbd5e1 !important;
+}
+.theme-swatch-light .bg-slate-200\/70 {
+  background-color: rgba(203, 213, 225, 0.7) !important;
+}
+.theme-swatch-dark {
+  background-color: #121410 !important;
+}
+.theme-swatch-dark-bar {
+  background-color: #6e782c !important;
+}
+.theme-swatch-dark-card {
+  background-color: #20241b !important;
+  border: 1px solid #31372b;
+}
+.theme-swatch-dark-line {
+  background-color: #3a4132 !important;
+}
+.theme-swatch-dark-line-dim {
+  background-color: #2b3025 !important;
+}
+
+/* =====================================================================
+   Warm Olive-Charcoal Dark Mode (stays faithful to #8F9A3C Wing Fatt)
+   A4 documents inside .a4-paper ALWAYS stay crisp printable white paper
+   ===================================================================== */
+html.dark {
+  color-scheme: dark;
+  background-color: #121410;
+  color: #f2f4ec;
+}
+
+html.dark body {
+  background-color: #121410;
+  color: #f2f4ec;
+}
+
+.a4-paper {
+  color-scheme: light;
+  color: #0f172a;
+}
+
+/* Core Neutrals */
+html.dark .bg-white:not(.a4-paper, .a4-paper *) {
+  background-color: #1b1e17;
+}
+html.dark .bg-white\/90:not(.a4-paper, .a4-paper *) {
+  background-color: #24291f;
+}
+html.dark .bg-slate-50:not(.a4-paper, .a4-paper *),
+html.dark .bg-slate-50\/50:not(.a4-paper, .a4-paper *),
+html.dark .bg-slate-50\/60:not(.a4-paper, .a4-paper *),
+html.dark .bg-slate-50\/70:not(.a4-paper, .a4-paper *) {
+  background-color: #22261d;
+}
+html.dark .bg-slate-100:not(.a4-paper, .a4-paper *),
+html.dark .bg-slate-100\/70:not(.a4-paper, .a4-paper *) {
+  background-color: #2a2f24;
+}
+html.dark .bg-\[\#F1F3EC\]:not(.a4-paper, .a4-paper *) {
+  background-color: #0f110d;
+}
+html.dark .bg-slate-900:not(.a4-paper, .a4-paper *) {
+  background-color: #353b2c;
+}
+html.dark .bg-slate-700:not(.a4-paper, .a4-paper *) {
+  background-color: #3e4535;
+}
+
+/* Primary Page Canvas */
+html.dark .min-h-screen.bg-white {
+  background-color: #121410;
+}
+
+/* Rich Calm Olive Header & Brand Banner */
+html.dark header.bg-\[\#8F9A3C\],
+html.dark aside .bg-\[\#8F9A3C\] {
+  background-color: #6b752b;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+html.dark header.bg-\[\#8F9A3C\] .bg-white {
+  background-color: #f4f6ee;
+  color: #4b541c;
+}
+html.dark header.bg-\[\#8F9A3C\] .bg-black\/15 {
+  background-color: rgba(0, 0, 0, 0.28);
+}
+
+/* Soft Brand Olive */
+html.dark .bg-\[\#F3F5E7\]:not(.a4-paper, .a4-paper *) {
+  background-color: #292f1c;
+}
+html.dark .border-\[\#D9DFB2\]:not(.a4-paper, .a4-paper *) {
+  border-color: #4c5630;
+}
+html.dark .text-\[\#5C6423\]:not(.a4-paper, .a4-paper *) {
+  color: #ced884;
+}
+html.dark .text-\[\#5C6423\]\/80:not(.a4-paper, .a4-paper *) {
+  color: rgba(206, 216, 132, 0.8);
+}
+html.dark .text-\[\#8F9A3C\]:not(.a4-paper, .a4-paper *) {
+  color: #b4c059;
+}
+html.dark .text-\[\#8F9A3C\]\/80:not(.a4-paper, .a4-paper *) {
+  color: rgba(180, 192, 89, 0.8);
+}
+
+/* Keep crisp contrast inside header active language pill */
+html.dark header.bg-\[\#8F9A3C\] .bg-white.text-\[\#5C6423\] {
+  color: #4c551c;
+}
+
+/* Brand hover tweak */
+html.dark .hover\:bg-\[\#7A8430\]:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #9ea945;
+}
+html.dark .hover\:bg-\[\#F3F5E7\]:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #2d3420;
+}
+html.dark .hover\:bg-\[\#E7EBCF\]:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #343d24;
+}
+html.dark .hover\:border-\[\#D9DFB2\]:hover:not(.a4-paper, .a4-paper *) {
+  border-color: #5c683a;
+}
+html.dark .hover\:text-\[\#5C6423\]:hover:not(.a4-paper, .a4-paper *) {
+  color: #d7e094;
+}
+
+/* Borders & Dividers */
+html.dark .border-slate-100:not(.a4-paper, .a4-paper *) {
+  border-color: #272c22;
+}
+html.dark .border-slate-200:not(.a4-paper, .a4-paper *),
+html.dark .border-slate-200\/80:not(.a4-paper, .a4-paper *),
+html.dark .border-slate-200\/90:not(.a4-paper, .a4-paper *) {
+  border-color: #32382c;
+}
+html.dark .border-slate-300:not(.a4-paper, .a4-paper *) {
+  border-color: #434a3b;
+}
+html.dark .border-slate-400:not(.a4-paper, .a4-paper *) {
+  border-color: #59624e;
+}
+html.dark .divide-slate-100:not(.a4-paper, .a4-paper *) > * {
+  border-color: #292e23;
+}
+html.dark .divide-slate-200\/70:not(.a4-paper, .a4-paper *) > * {
+  border-color: rgba(54, 60, 47, 0.85);
+}
+
+/* Text Hierarchy */
+html.dark .text-slate-900:not(.a4-paper, .a4-paper *) {
+  color: #f2f4ec;
+}
+html.dark .text-slate-800:not(.a4-paper, .a4-paper *) {
+  color: #e5e8dc;
+}
+html.dark .text-slate-700:not(.a4-paper, .a4-paper *) {
+  color: #cdd2c3;
+}
+html.dark .text-slate-600:not(.a4-paper, .a4-paper *) {
+  color: #aeb5a2;
+}
+html.dark .text-slate-500:not(.a4-paper, .a4-paper *) {
+  color: #909784;
+}
+html.dark .text-slate-400:not(.a4-paper, .a4-paper *) {
+  color: #747b69;
+}
+html.dark .text-slate-300:not(.a4-paper, .a4-paper *) {
+  color: #565c4d;
+}
+html.dark .placeholder\:text-slate-400::placeholder {
+  color: #6f7665;
+}
+html.dark .placeholder\:text-slate-300::placeholder {
+  color: #5b6252;
+}
+
+/* Neutral Hovers */
+html.dark .hover\:bg-slate-50:hover:not(.a4-paper, .a4-paper *),
+html.dark .hover\:bg-slate-50\/70:hover:not(.a4-paper, .a4-paper *),
+html.dark .hover\:bg-slate-50\/80:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #252a20;
+}
+html.dark .hover\:bg-slate-100:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #2f3528;
+}
+html.dark .hover\:bg-slate-200:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #3a4132;
+}
+html.dark .hover\:bg-slate-800:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #444b38;
+}
+html.dark .hover\:text-slate-700:hover:not(.a4-paper, .a4-paper *) {
+  color: #e0e4d7;
+}
+html.dark .hover\:text-slate-800:hover:not(.a4-paper, .a4-paper *) {
+  color: #eef1e6;
+}
+html.dark .hover\:text-slate-900:hover:not(.a4-paper, .a4-paper *) {
+  color: #f8faf3;
+}
+
+/* Semantic: Income / Green */
+html.dark .bg-\[\#EEF6EF\]:not(.a4-paper, .a4-paper *),
+html.dark .bg-\[\#F3F9F4\]:not(.a4-paper, .a4-paper *),
+html.dark .bg-\[\#F3FAF4\]:not(.a4-paper, .a4-paper *) {
+  background-color: #17271b;
+}
+html.dark .bg-\[\#DDF0E0\]:not(.a4-paper, .a4-paper *) {
+  background-color: #213a26;
+}
+html.dark .border-\[\#C8DFCA\]:not(.a4-paper, .a4-paper *),
+html.dark .border-\[\#CBE2CF\]:not(.a4-paper, .a4-paper *) {
+  border-color: #305538;
+}
+html.dark .border-l-\[\#2E6F36\]:not(.a4-paper, .a4-paper *) {
+  border-left-color: #4ca95c;
+}
+html.dark .text-\[\#2E6F36\]:not(.a4-paper, .a4-paper *),
+html.dark .text-\[\#225729\]:not(.a4-paper, .a4-paper *) {
+  color: #7bd689;
+}
+html.dark .hover\:bg-\[\#E7F5E9\]:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #1d3121;
+}
+
+/* Semantic: Expense / Red */
+html.dark .bg-\[\#FDF2F3\]:not(.a4-paper, .a4-paper *),
+html.dark .bg-\[\#FDF4F5\]:not(.a4-paper, .a4-paper *),
+html.dark .bg-\[\#FEF5F6\]:not(.a4-paper, .a4-paper *) {
+  background-color: #2a181b;
+}
+html.dark .bg-\[\#F9DDE1\]:not(.a4-paper, .a4-paper *) {
+  background-color: #402127;
+}
+html.dark .border-\[\#F0C9CF\]:not(.a4-paper, .a4-paper *) {
+  border-color: #5e3139;
+}
+html.dark .border-l-\[\#B42336\]:not(.a4-paper, .a4-paper *) {
+  border-left-color: #ce4d5d;
+}
+html.dark .text-\[\#B42336\]:not(.a4-paper, .a4-paper *),
+html.dark .text-\[\#8E1C2B\]:not(.a4-paper, .a4-paper *) {
+  color: #f48c99;
+}
+html.dark .hover\:bg-\[\#FCE9EC\]:hover:not(.a4-paper, .a4-paper *),
+html.dark .hover\:bg-\[\#FAE2E5\]:hover:not(.a4-paper, .a4-paper *),
+html.dark .hover\:bg-\[\#FAE6E9\]:hover:not(.a4-paper, .a4-paper *),
+html.dark .hover\:bg-\[\#FDF2F3\]:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #361e23;
+}
+html.dark .hover\:border-\[\#F0C9CF\]:hover:not(.a4-paper, .a4-paper *) {
+  border-color: #743b45;
+}
+html.dark .hover\:text-\[\#B42336\]:hover:not(.a4-paper, .a4-paper *) {
+  color: #f8a2ad;
+}
+
+/* Semantic: Profit / Credit / Amber */
+html.dark .bg-\[\#FFFBF0\]:not(.a4-paper, .a4-paper *),
+html.dark .bg-\[\#FFF7E6\]:not(.a4-paper, .a4-paper *) {
+  background-color: #292213;
+}
+html.dark .bg-\[\#FFEEC2\]:not(.a4-paper, .a4-paper *) {
+  background-color: #3f3319;
+}
+html.dark .border-\[\#E5D39E\]:not(.a4-paper, .a4-paper *),
+html.dark .border-\[\#E5C97B\]:not(.a4-paper, .a4-paper *) {
+  border-color: #6b5626;
+}
+html.dark .border-l-\[\#E5B85B\]:not(.a4-paper, .a4-paper *) {
+  border-left-color: #c99c40;
+}
+html.dark .border-\[\#E5B85B\]:not(.a4-paper, .a4-paper *) {
+  border-color: #c99c40;
+}
+html.dark .text-\[\#9B6A12\]:not(.a4-paper, .a4-paper *),
+html.dark .text-\[\#7D5610\]:not(.a4-paper, .a4-paper *) {
+  color: #f0c872;
+}
+html.dark .hover\:bg-\[\#FFF4D6\]\/80:hover:not(.a4-paper, .a4-paper *),
+html.dark .hover\:bg-\[\#FFF3D1\]:hover:not(.a4-paper, .a4-paper *),
+html.dark .hover\:bg-\[\#FEECC8\]:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #382e19;
+}
+
+/* Semantic: Bank / Blue */
+html.dark .bg-\[\#EDF5FA\]:not(.a4-paper, .a4-paper *) {
+  background-color: #16242f;
+}
+html.dark .border-\[\#C6DFEE\]:not(.a4-paper, .a4-paper *) {
+  border-color: #2c4c63;
+}
+html.dark .text-\[\#1B5E8A\]:not(.a4-paper, .a4-paper *) {
+  color: #84c3ee;
+}
+html.dark .hover\:bg-\[\#DCECF5\]:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #1d3140;
+}
+
+/* Semantic: Cash / Teal */
+html.dark .bg-\[\#EDF7F4\]:not(.a4-paper, .a4-paper *) {
+  background-color: #152823;
+}
+html.dark .text-\[\#1F6F5C\]:not(.a4-paper, .a4-paper *) {
+  color: #71d6bd;
+}
+html.dark .hover\:bg-\[\#D7EFE8\]:hover:not(.a4-paper, .a4-paper *) {
+  background-color: #1d3830;
+}
+
+/* Subtle dark fill on bordered native select/input/textarea (skip transparent search inputs) */
+html.dark select:not(.a4-paper, .a4-paper *):not(.bg-transparent),
+html.dark input:not(.a4-paper, .a4-paper *):not(.bg-transparent):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+html.dark textarea:not(.a4-paper, .a4-paper *):not(.bg-transparent) {
+  background-color: #22261d;
+  color: #f2f4ec;
+}
+html.dark input.bg-transparent:not(.a4-paper, .a4-paper *) {
+  background-color: transparent;
+  color: #f2f4ec;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-receipt,
+  #printable-receipt *,
+  #printable-pnl,
+  #printable-pnl *,
+  #printable-bs,
+  #printable-bs * {
+    visibility: visible;
+  }
+  #printable-receipt,
+  #printable-pnl,
+  #printable-bs {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 24px;
+    background: #FFFFFF;
+    border: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

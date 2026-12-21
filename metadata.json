@@ -1,0 +1,6 @@
+{
+  "name": "FruitLedger - 鲜果记账",
+  "description": "Bilingual fruits store accounting app with income and expense tracking, running bank and cash ledgers, receipts, Profit & Loss, and Balance Sheet reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
