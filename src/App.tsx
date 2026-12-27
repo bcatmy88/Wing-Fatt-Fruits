@@ -21,6 +21,7 @@ import { BsModal } from './components/BsModal';
 import { CustomersPage } from './components/CustomersPage';
 import { DebtsPage } from './components/DebtsPage';
 import { EntryModal } from './components/EntryModal';
+import { FbAdsPage } from './components/FbAdsPage';
 import { InvoiceModal } from './components/InvoiceModal';
 import { LedgerModal } from './components/LedgerModal';
 import { PnlModal } from './components/PnlModal';
@@ -105,6 +106,8 @@ export default function App() {
       ? lang === 'zh'
         ? 'WING FATT 客户档案'
         : 'WING FATT Customers'
+      : activePage === 'fb_ads'
+      ? t.navFbAds
       : activePage === 'debts'
       ? t.navDebts
       : activePage === 'products'
@@ -492,6 +495,8 @@ export default function App() {
             }
           />
         )}
+
+        {activePage === 'fb_ads' && <FbAdsPage lang={lang} />}
 
         {activePage === 'debts' && (
           <DebtsPage

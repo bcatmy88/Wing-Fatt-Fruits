@@ -230,6 +230,7 @@ export const TEXT = {
     darkMode: '深色模式',
     lightModeDesc: '清爽明亮，适合白天',
     darkModeDesc: '柔和橄榄炭黑，护眼舒适',
+    navFbAds: '广告',
   },
   en: {
     appTitle: 'FruitLedger',
@@ -451,6 +452,7 @@ export const TEXT = {
     darkMode: 'Dark Mode',
     lightModeDesc: 'Crisp & bright for daytime',
     darkModeDesc: 'Warm olive-charcoal for low light',
+    navFbAds: 'Ads',
   },
 } as const;
 

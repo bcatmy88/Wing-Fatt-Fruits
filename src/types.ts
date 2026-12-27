@@ -94,6 +94,7 @@ export interface TransactionLineItem {
 export type AppPage =
   | 'customers'
   | 'accounting'
+  | 'fb_ads'
   | 'debts'
   | 'products'
   | 'backup'
@@ -128,4 +129,143 @@ export interface MonthlySummary {
   cashEndBalance: number;
   receivableTotal: number;
   payableTotal: number;
+}
+
+export type MetaAdsLevel = 'campaign' | 'adset' | 'ad';
+
+export type MetaAdCategory = 'seeding' | 'sales';
+
+export type MetaDatePreset =
+  | 'today'
+  | 'yesterday'
+  | 'last_7d'
+  | 'last_30d'
+  | 'this_month'
+  | 'last_month'
+  | 'maximum'
+  | 'custom';
+
+export interface MetaAdAccount {
+  id: string;
+  accountId?: string;
+  name: string;
+  currency: string;
+  status?: number;
+}
+
+export interface MetaAdsSummary {
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  linkClicks: number;
+  ctr: number;
+  cpc: number;
+  cpm: number;
+  frequency: number;
+  thruPlay: number;
+  thruPlayRate: number;
+  costPerThruPlay: number;
+  seedingSpend: number;
+  waConv: number;
+  convRate: number;
+  costPerConv: number;
+  salesSpend: number;
+  totalCostPerConv: number;
+  results: number;
+  costPerResult: number;
+  roas: number;
+}
+
+export interface MetaAdItem {
+  id: string;
+  name: string;
+  status: string;
+  category: MetaAdCategory;
+  adsetName: string;
+  campaignName: string;
+  parentName?: string;
+  budget: number;
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  linkClicks: number;
+  ctr: number;
+  cpc: number;
+  cpm: number;
+  frequency: number;
+  thruPlay: number;
+  thruPlayRate: number;
+  costPerThruPlay: number;
+  waConv: number;
+  convRate: number;
+  costPerConv: number;
+  results: number;
+  resultType: string;
+  costPerResult: number;
+  roas: number;
+}
+
+export interface MetaDailyPoint {
+  date: string; // YYYY-MM-DD
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  linkClicks: number;
+  thruPlay: number;
+  waConv: number;
+}
+
+export interface MetaPlacementItem {
+  key: string;
+  platform: string;
+  position: string;
+  label: string;
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  thruPlay: number;
+  waConv: number;
+}
+
+export interface MetaPeriodMetrics {
+  spend: number;
+  waConv: number;
+  thruPlay: number;
+  reach: number;
+  clicks: number;
+  impressions: number;
+}
+
+export interface MetaPeriodCompare {
+  currentLabel: string;
+  previousLabel: string;
+  current: MetaPeriodMetrics;
+  previous: MetaPeriodMetrics;
+}
+
+export interface MetaAudienceItem {
+  id: string;
+  name: string;
+  subtype: string;
+  lowerBound: number | null;
+  upperBound: number | null;
+}
+
+export interface MetaAdsDashboardResponse {
+  account: MetaAdAccount;
+  range: {
+    since: string;
+    until: string;
+  };
+  summary: MetaAdsSummary;
+  items: MetaAdItem[];
+  daily: MetaDailyPoint[];
+  placements: MetaPlacementItem[];
+  compare7d: MetaPeriodCompare;
+  audiences: MetaAudienceItem[];
+  count: number;
 }

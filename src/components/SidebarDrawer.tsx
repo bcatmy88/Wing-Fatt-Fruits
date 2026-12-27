@@ -1,4 +1,4 @@
-import { BookOpen, DatabaseBackup, Package, Settings, Users, Wallet, X } from 'lucide-react';
+import { BookOpen, DatabaseBackup, Megaphone, Package, Settings, Users, Wallet, X } from 'lucide-react';
 import { AppPage, Language, StoreSettings } from '../types';
 import { TEXT } from '../utils/i18n';
 
@@ -24,6 +24,7 @@ export function SidebarDrawer({
   const menuItems: { id: AppPage; label: string; icon: typeof BookOpen }[] = [
     { id: 'customers', label: t.navCustomers, icon: Users },
     { id: 'accounting', label: t.navAccounting, icon: BookOpen },
+    { id: 'fb_ads', label: t.navFbAds, icon: Megaphone },
     { id: 'debts', label: t.navDebts, icon: Wallet },
     { id: 'products', label: t.navProducts, icon: Package },
     { id: 'backup', label: t.navBackup, icon: DatabaseBackup },
