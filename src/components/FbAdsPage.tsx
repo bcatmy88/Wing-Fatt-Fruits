@@ -576,7 +576,7 @@ export function FbAdsPage({
       </div>
 
       {/* Date Range Inputs Row */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+      <div className="fb-month-nav-grid items-center gap-2">
         <label className="relative flex h-[44px] cursor-pointer items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 text-[13px] font-medium text-slate-900 transition-colors hover:border-amber-500/50 dark:border-[#2e3428] dark:bg-[#191d16] dark:text-[#f2f4ec] dark:hover:border-amber-500/50">
           <span className="tabular-nums whitespace-nowrap">
             {formatDateSlash(since)}
@@ -890,7 +890,7 @@ export function FbAdsPage({
                   return (
                     <div
                       key={row.sub}
-                      className="grid grid-cols-[1.05fr_1fr_0.9fr_0.95fr] items-center gap-1.5 py-2.5 text-[11px] sm:grid-cols-[1.3fr_1fr_0.9fr_0.9fr] sm:gap-2 sm:text-[13px]"
+                      className="fb-compare-grid items-center gap-1.5 py-2.5 text-[11px] sm:gap-2 sm:text-[13px]"
                     >
                       <div className="flex items-baseline gap-1.5 whitespace-nowrap">
                         <span className="font-medium text-slate-700 dark:text-slate-200">

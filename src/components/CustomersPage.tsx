@@ -840,10 +840,10 @@ export function CustomersPage({
 
                   {/* Status Buttons Row: 未销售 | 销售中 | 已成交 | 无效客户 (single row) */}
                   <div
-                    className={`mt-3 grid gap-1.5 sm:grid-cols-4 sm:gap-2 ${
+                    className={`mt-3 gap-1.5 sm:gap-2 ${
                       lang === 'zh'
-                        ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.32fr)]'
-                        : 'grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_minmax(0,0.9fr)_minmax(0,1.05fr)]'
+                        ? 'customer-status-grid-zh'
+                        : 'customer-status-grid-en'
                     }`}
                   >
                     {statusOptions.map((opt) => {
@@ -1007,10 +1007,10 @@ export function CustomersPage({
                   {t.statusFilterLabel}
                 </label>
                 <div
-                  className={`grid gap-1.5 sm:grid-cols-4 sm:gap-2 ${
+                  className={`gap-1.5 sm:gap-2 ${
                     lang === 'zh'
-                      ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.32fr)]'
-                      : 'grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_minmax(0,0.9fr)_minmax(0,1.05fr)]'
+                      ? 'customer-status-grid-zh'
+                      : 'customer-status-grid-en'
                   }`}
                 >
                   {statusOptions.map((opt) => {

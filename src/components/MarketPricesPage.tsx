@@ -1044,7 +1044,7 @@ export function MarketPricesPage({ lang }: MarketPricesPageProps) {
             openCardDetail(card);
           }
         }}
-        className={`group grid min-h-[64px] grid-cols-[minmax(0,1fr)_76px_76px] items-stretch border-b border-slate-200 sm:grid-cols-[minmax(0,1fr)_122px_114px] ${
+        className={`group market-price-grid min-h-[64px] items-stretch border-b border-slate-200 ${
           clickable ? 'cursor-pointer' : ''
         }`}
       >
@@ -1286,7 +1286,7 @@ export function MarketPricesPage({ lang }: MarketPricesPageProps) {
       {/* 4. Full-bleed (mobile) compact price table */}
       <div className="-mx-4 bg-white sm:mx-0 sm:rounded-2xl sm:border sm:border-slate-200">
         {/* Sticky Table Header docked directly under App.tsx h-16 header */}
-        <div className="sticky top-16 z-20 grid grid-cols-[minmax(0,1fr)_76px_76px] items-stretch border-y border-slate-200 text-xs font-bold sm:grid-cols-[minmax(0,1fr)_122px_114px] sm:rounded-t-2xl sm:border-t-0">
+        <div className="market-price-grid sticky top-16 z-20 items-stretch border-y border-slate-200 text-xs font-bold sm:rounded-t-2xl sm:border-t-0">
           <div className="flex items-center bg-slate-50 pl-2.5 pr-1.5 py-2.5 text-slate-700 sm:rounded-tl-2xl sm:px-4">
             <span>{lang === 'zh' ? '水果' : 'Fruit'}</span>
           </div>
@@ -1306,7 +1306,7 @@ export function MarketPricesPage({ lang }: MarketPricesPageProps) {
             {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
               <div
                 key={idx}
-                className="grid min-h-[64px] animate-pulse grid-cols-[minmax(0,1fr)_76px_76px] items-stretch border-b border-slate-200 sm:grid-cols-[minmax(0,1fr)_122px_114px]"
+                className="market-price-grid min-h-[64px] animate-pulse items-stretch border-b border-slate-200"
               >
                 <div className="flex items-center gap-1.5 bg-white pl-2 pr-1 py-2 sm:gap-2.5 sm:px-4">
                   <div className="h-[34px] w-[34px] shrink-0 rounded-xl bg-slate-100" />
@@ -1412,7 +1412,7 @@ export function MarketPricesPage({ lang }: MarketPricesPageProps) {
                         <div
                           key={card.id}
                           data-fruit-id={card.id}
-                          className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-b border-slate-200 px-3 py-2 sm:gap-3 sm:px-4"
+                          className="market-nodata-grid min-h-[58px] items-center gap-2 border-b border-slate-200 px-3 py-2 sm:gap-3 sm:px-4"
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <FruitIcon

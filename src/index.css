@@ -49,6 +49,57 @@
   scrollbar-width: none;
 }
 
+/* Explicit CSS grid classes (avoids escaped parentheses/commas in selectors for Android WebView APK compatibility) */
+.market-price-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 76px;
+}
+@media (min-width: 640px) {
+  .market-price-grid {
+    grid-template-columns: minmax(0, 1fr) 122px 114px;
+  }
+}
+
+.market-nodata-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.customer-status-grid-zh {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.32fr);
+}
+@media (min-width: 640px) {
+  .customer-status-grid-zh {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.customer-status-grid-en {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.05fr);
+}
+@media (min-width: 640px) {
+  .customer-status-grid-en {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.fb-month-nav-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.fb-compare-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr 0.9fr 0.95fr;
+}
+@media (min-width: 640px) {
+  .fb-compare-grid {
+    grid-template-columns: 1.3fr 1fr 0.9fr 0.9fr;
+  }
+}
+
 /* Fixed theme preview swatches inside Settings (immune to active theme) */
 .theme-swatch-light {
   background-color: #f4f6f0 !important;
