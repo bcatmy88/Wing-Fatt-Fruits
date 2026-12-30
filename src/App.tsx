@@ -24,12 +24,20 @@ import { EntryModal } from './components/EntryModal';
 import { FbAdsPage } from './components/FbAdsPage';
 import { InvoiceModal } from './components/InvoiceModal';
 import { LedgerModal } from './components/LedgerModal';
+import { MarketPricesPage } from './components/MarketPricesPage';
+import { OwnerAuthGate } from './components/OwnerAuthGate';
 import { PnlModal } from './components/PnlModal';
 import { ProductsPage } from './components/ProductsPage';
 import { ReceiptModal } from './components/ReceiptModal';
 import { SettingsPage } from './components/SettingsPage';
 import { SidebarDrawer } from './components/SidebarDrawer';
 import { StatementModal } from './components/StatementModal';
+import { apiUrl } from './utils/api';
+import {
+  clearStoredAuthSession,
+  loadStoredAuthSession,
+  saveStoredAuthSession,
+} from './utils/auth';
 import {
   DEFAULT_STORE_SETTINGS,
   getCategoryById,
@@ -99,6 +107,16 @@ export default function App() {
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
+  // Unified Owner Auth (30-day persistence on same device, works offline once logged in)
+  const [authToken, setAuthToken] = useState<string>(
+    () => loadStoredAuthSession()?.token ?? ''
+  );
+  const [authenticated, setAuthenticated] = useState<boolean>(() =>
+    Boolean(loadStoredAuthSession())
+  );
+  const [missingSecret, setMissingSecret] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+
   const t = TEXT[lang];
 
   const headerTitle =
@@ -112,6 +130,8 @@ export default function App() {
       ? t.navDebts
       : activePage === 'products'
       ? t.navProducts
+      : activePage === 'market_prices'
+      ? t.navMarketPrices
       : activePage === 'backup'
       ? t.navBackup
       : activePage === 'settings'
@@ -142,6 +162,93 @@ export default function App() {
     saveTheme(theme);
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
+
+  // Verify session against server when online; never lock out existing 30-day session when offline
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
+    let active = true;
+    const verifyServerAuth = async () => {
+      try {
+        const stored = loadStoredAuthSession();
+        const headers: Record<string, string> = {};
+        if (stored?.token) {
+          headers['Authorization'] = `Bearer ${stored.token}`;
+        }
+        const resp = await fetch(apiUrl('/api/auth/status'), { headers });
+        if (!resp.ok || !active) return;
+        const json = (await resp.json()) as {
+          configured?: boolean;
+          missingSecret?: boolean;
+          authenticated?: boolean;
+        };
+        if (!active) return;
+        const secretMissing = Boolean(json.missingSecret || json.configured === false);
+        setMissingSecret(secretMissing);
+        if (secretMissing || !json.authenticated || !stored?.token) {
+          if (stored?.token) {
+            clearStoredAuthSession();
+          }
+          setAuthToken('');
+          setAuthenticated(false);
+        } else {
+          setAuthToken(stored.token);
+          setAuthenticated(true);
+        }
+      } catch {
+        // Offline or server unreachable: keep existing valid 30-day local session unlocked
+      }
+    };
+    verifyServerAuth();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleAuthenticated = (token: string, expiresAt: number) => {
+    saveStoredAuthSession(token, expiresAt);
+    setAuthToken(token);
+    setAuthenticated(true);
+    setMissingSecret(false);
+    setAuthNotice('');
+  };
+
+  const handleLockNow = () => {
+    clearStoredAuthSession();
+    setAuthToken('');
+    setAuthenticated(false);
+    setActiveModal(null);
+    setAuthNotice('');
+  };
+
+  const handleAuthInvalidated = (notice?: string) => {
+    clearStoredAuthSession();
+    setAuthToken('');
+    setAuthenticated(false);
+    setActiveModal(null);
+    setAuthNotice(notice || '');
+  };
+
+  const handleLogoutAll = async () => {
+    try {
+      if (authToken) {
+        await fetch(apiUrl('/api/auth/logout-all'), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+      }
+    } catch {
+      // ignore network error
+    }
+    clearStoredAuthSession();
+    setAuthToken('');
+    setAuthenticated(false);
+    setActiveModal(null);
+    setAuthNotice(
+      lang === 'zh' ? '已退出所有设备，请重新登录' : 'Signed out from all devices'
+    );
+  };
 
   const summary = useMemo(
     () => calculateMonthlySummary(transactions, settings, monthKey),
@@ -429,7 +536,7 @@ export default function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {activePage === 'accounting' && (
+            {authenticated && activePage === 'accounting' && (
               <button
                 type="button"
                 onClick={() => exportTransactionsCsv(transactions, monthKey, lang)}
@@ -476,86 +583,106 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-10 pt-5 sm:px-6">
-        {activePage === 'customers' && (
-          <CustomersPage
-            customers={customers}
-            transactions={transactions}
-            monthKey={monthKey}
+        {activePage === 'market_prices' ? (
+          <MarketPricesPage lang={lang} />
+        ) : !authenticated ? (
+          <OwnerAuthGate
             lang={lang}
-            onAddCustomer={handleAddCustomer}
-            onBatchAddCustomers={handleBatchAddCustomers}
-            onUpdateCustomer={handleUpdateCustomer}
-            onDeleteCustomer={handleDeleteCustomer}
-            onOpenCustomerStatement={(companyName) =>
-              setActiveModal({
-                kind: 'statement',
-                tab: 'receivable',
-                party: companyName,
-              })
-            }
+            missingSecret={missingSecret}
+            initialError={authNotice}
+            onAuthenticated={handleAuthenticated}
+            onViewMarketPrices={() => setActivePage('market_prices')}
           />
-        )}
-
-        {activePage === 'fb_ads' && <FbAdsPage lang={lang} />}
-
-        {activePage === 'debts' && (
-          <DebtsPage
-            transactions={transactions}
-            activeTab={debtsTab}
-            lang={lang}
-            onChangeTab={setDebtsTab}
-            onOpenStatement={(tab, party) =>
-              setActiveModal({ kind: 'statement', tab, party })
-            }
-          />
-        )}
-
-        {activePage === 'products' && (
-          <ProductsPage
-            products={products}
-            lang={lang}
-            onAddProduct={handleAddProduct}
-            onUpdateProduct={handleUpdateProduct}
-            onDeleteProduct={handleDeleteProduct}
-          />
-        )}
-
-        {activePage === 'backup' && (
-          <BackupPage
-            lang={lang}
-            monthKey={monthKey}
-            transactions={transactions}
-            settings={settings}
-            customers={customers}
-            products={products}
-            onRestoreBackup={handleRestoreBackup}
-            onResetSample={handleResetSample}
-            onClearAll={handleClearAll}
-          />
-        )}
-
-        {activePage === 'settings' && (
-          <SettingsPage
-            settings={settings}
-            theme={theme}
-            lang={lang}
-            onChangeTheme={(nextTheme) => {
-              saveTheme(nextTheme);
-              document.documentElement.classList.toggle(
-                'dark',
-                nextTheme === 'dark'
-              );
-              setTheme(nextTheme);
-            }}
-            onSave={(nextSettings) => {
-              saveSettings(nextSettings);
-              setSettings(nextSettings);
-            }}
-          />
-        )}
-
-        {activePage === 'accounting' && (
+        ) : (
           <>
+            {activePage === 'customers' && (
+              <CustomersPage
+                customers={customers}
+                transactions={transactions}
+                monthKey={monthKey}
+                lang={lang}
+                onAddCustomer={handleAddCustomer}
+                onBatchAddCustomers={handleBatchAddCustomers}
+                onUpdateCustomer={handleUpdateCustomer}
+                onDeleteCustomer={handleDeleteCustomer}
+                onOpenCustomerStatement={(companyName) =>
+                  setActiveModal({
+                    kind: 'statement',
+                    tab: 'receivable',
+                    party: companyName,
+                  })
+                }
+              />
+            )}
+
+            {activePage === 'fb_ads' && (
+              <FbAdsPage
+                lang={lang}
+                authToken={authToken}
+                onAuthInvalidated={handleAuthInvalidated}
+                onLockNow={handleLockNow}
+                onLogoutAll={handleLogoutAll}
+              />
+            )}
+
+            {activePage === 'debts' && (
+              <DebtsPage
+                transactions={transactions}
+                activeTab={debtsTab}
+                lang={lang}
+                onChangeTab={setDebtsTab}
+                onOpenStatement={(tab, party) =>
+                  setActiveModal({ kind: 'statement', tab, party })
+                }
+              />
+            )}
+
+            {activePage === 'products' && (
+              <ProductsPage
+                products={products}
+                lang={lang}
+                onAddProduct={handleAddProduct}
+                onUpdateProduct={handleUpdateProduct}
+                onDeleteProduct={handleDeleteProduct}
+              />
+            )}
+
+            {activePage === 'backup' && (
+              <BackupPage
+                lang={lang}
+                monthKey={monthKey}
+                transactions={transactions}
+                settings={settings}
+                customers={customers}
+                products={products}
+                onRestoreBackup={handleRestoreBackup}
+                onResetSample={handleResetSample}
+                onClearAll={handleClearAll}
+              />
+            )}
+
+            {activePage === 'settings' && (
+              <SettingsPage
+                settings={settings}
+                theme={theme}
+                lang={lang}
+                onChangeTheme={(nextTheme) => {
+                  saveTheme(nextTheme);
+                  document.documentElement.classList.toggle(
+                    'dark',
+                    nextTheme === 'dark'
+                  );
+                  setTheme(nextTheme);
+                }}
+                onSave={(nextSettings) => {
+                  saveSettings(nextSettings);
+                  setSettings(nextSettings);
+                }}
+              />
+            )}
+
+            {activePage === 'accounting' && (
+              <>
             {/* Top Cockpit Grid: KPIs + Actions */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <div className="space-y-3.5 lg:col-span-6">
@@ -1095,20 +1222,24 @@ export default function App() {
             )}
           </>
         )}
+          </>
+        )}
       </main>
 
-      {/* Slide-out Navigation Drawer — 客户档案 / 记账 / 备份 / 设定 */}
+      {/* Slide-out Navigation Drawer */}
       <SidebarDrawer
         open={drawerOpen}
         activePage={activePage}
         lang={lang}
         settings={settings}
+        authenticated={authenticated}
         onClose={() => setDrawerOpen(false)}
         onNavigate={setActivePage}
+        onLockNow={handleLockNow}
       />
 
       {/* Modals */}
-      {activeModal?.kind === 'entry' && (
+      {authenticated && activeModal?.kind === 'entry' && (
         <EntryModal
           mode={activeModal.mode}
           initialType={activeModal.type}
@@ -1124,7 +1255,7 @@ export default function App() {
         />
       )}
 
-      {activeModal?.kind === 'statement' && (
+      {authenticated && activeModal?.kind === 'statement' && (
         <StatementModal
           tab={activeModal.tab}
           party={activeModal.party}
@@ -1136,7 +1267,7 @@ export default function App() {
         />
       )}
 
-      {activeModal?.kind === 'ledger' && (
+      {authenticated && activeModal?.kind === 'ledger' && (
         <LedgerModal
           method={activeModal.method}
           monthKey={monthKey}
@@ -1160,7 +1291,7 @@ export default function App() {
         />
       )}
 
-      {activeModal?.kind === 'pnl' && (
+      {authenticated && activeModal?.kind === 'pnl' && (
         <PnlModal
           monthKey={monthKey}
           transactions={transactions}
@@ -1170,7 +1301,7 @@ export default function App() {
         />
       )}
 
-      {activeModal?.kind === 'bs' && (
+      {authenticated && activeModal?.kind === 'bs' && (
         <BsModal
           monthKey={monthKey}
           transactions={transactions}
@@ -1180,7 +1311,7 @@ export default function App() {
         />
       )}
 
-      {activeModal?.kind === 'invoice' && (
+      {authenticated && activeModal?.kind === 'invoice' && (
         <InvoiceModal
           tx={activeModal.tx}
           settings={settings}
@@ -1191,7 +1322,7 @@ export default function App() {
         />
       )}
 
-      {activeModal?.kind === 'receipt' && (
+      {authenticated && activeModal?.kind === 'receipt' && (
         <ReceiptModal
           tx={activeModal.tx}
           settings={settings}

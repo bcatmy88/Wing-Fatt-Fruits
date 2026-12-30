@@ -150,9 +150,6 @@ function saveAuthState(state: AuthState): void {
 
 let authState: AuthState = loadAuthState();
 
-// In-memory scrypt hash used ONLY when ADS_ADMIN_PASSWORD is unset (first-run preview setup)
-let claimedPasswordHash: string | null = null;
-
 function getEnvPassword(): string {
   return (process.env['ADS_ADMIN_PASSWORD'] || '').trim();
 }
@@ -182,30 +179,10 @@ function getSigningKey(): string {
   if (envSessionSecret) {
     return crypto
       .createHash('sha256')
-      .update(`fruitledger-ads-v1:${envSessionSecret}:${claimedPasswordHash || ''}`, 'utf8')
+      .update(`fruitledger-ads-v1:${envSessionSecret}`, 'utf8')
       .digest('hex');
   }
-  return crypto
-    .createHmac('sha256', EPHEMERAL_FALLBACK_SECRET)
-    .update(claimedPasswordHash || 'unset', 'utf8')
-    .digest('hex');
-}
-
-function hashPassword(plain: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(plain, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
-function verifyScryptHash(plain: string, stored: string): boolean {
-  const parts = stored.split(':');
-  if (parts.length !== 2) return false;
-  const [salt, expectedHex] = parts;
-  if (!salt || !expectedHex) return false;
-  const expectedBuf = Buffer.from(expectedHex, 'hex');
-  const actualBuf = crypto.scryptSync(plain, salt, expectedBuf.length);
-  if (actualBuf.length !== expectedBuf.length) return false;
-  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+  return EPHEMERAL_FALLBACK_SECRET;
 }
 
 function verifyEnvPassword(plain: string, configured: string): boolean {
@@ -217,13 +194,8 @@ function verifyEnvPassword(plain: string, configured: string): boolean {
 function verifyOwnerPassword(plain: string): boolean {
   if (!plain) return false;
   const envPwd = getEnvPassword();
-  if (envPwd) {
-    return verifyEnvPassword(plain, envPwd);
-  }
-  if (claimedPasswordHash) {
-    return verifyScryptHash(plain, claimedPasswordHash);
-  }
-  return false;
+  if (!envPwd) return false;
+  return verifyEnvPassword(plain, envPwd);
 }
 
 function signSessionToken(rememberMe: boolean): {
@@ -251,6 +223,7 @@ function signSessionToken(rememberMe: boolean): {
 }
 
 function verifySessionToken(token: string): boolean {
+  if (!getEnvPassword()) return false;
   if (!token || typeof token !== 'string') return false;
   const dot = token.indexOf('.');
   if (dot <= 0) return false;
@@ -301,7 +274,7 @@ function extractBearerToken(req: Request): string {
   return auth.slice(7).trim();
 }
 
-// Per-IP login rate limiter (5 failed attempts / 15 min)
+// Per-IP login rate limiter (5 consecutive failed attempts -> 15-minute lockout)
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 const loginFailures = new Map<string, { count: number; resetAt: number }>();
@@ -310,24 +283,38 @@ function getClientKey(req: Request): string {
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
-function isRateLimited(key: string): boolean {
+function getLockoutRemainingMs(key: string): number {
   const entry = loginFailures.get(key);
-  if (!entry) return false;
-  if (Date.now() > entry.resetAt) {
+  if (!entry) return 0;
+  const now = Date.now();
+  if (now > entry.resetAt) {
     loginFailures.delete(key);
-    return false;
+    return 0;
   }
-  return entry.count >= LOGIN_MAX_FAILURES;
+  if (entry.count >= LOGIN_MAX_FAILURES) {
+    return entry.resetAt - now;
+  }
+  return 0;
 }
 
-function recordLoginFailure(key: string): void {
+function recordLoginFailure(key: string): { count: number; locked: boolean } {
   const now = Date.now();
+  if (loginFailures.size > 1000) {
+    for (const [k, v] of loginFailures.entries()) {
+      if (now > v.resetAt) loginFailures.delete(k);
+    }
+  }
   const entry = loginFailures.get(key);
   if (!entry || now > entry.resetAt) {
     loginFailures.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
-  } else {
-    entry.count += 1;
+    return { count: 1, locked: false };
   }
+  entry.count += 1;
+  if (entry.count >= LOGIN_MAX_FAILURES) {
+    entry.resetAt = now + LOGIN_WINDOW_MS;
+    return { count: entry.count, locked: true };
+  }
+  return { count: entry.count, locked: false };
 }
 
 function clearLoginFailures(key: string): void {
@@ -335,12 +322,11 @@ function clearLoginFailures(key: string): void {
 }
 
 function requireAdsAuth(req: Request, res: Response, next: NextFunction): void {
-  const hasPassword = Boolean(getEnvPassword() || claimedPasswordHash);
-  if (!hasPassword) {
+  if (!getEnvPassword()) {
     res.status(401).json({
-      errorCode: 'AUTH_REQUIRED',
-      needsSetup: true,
-      error: '请先设置访问密码',
+      errorCode: 'PASSWORD_NOT_CONFIGURED',
+      missingSecret: true,
+      error: '服务器未设定 ADS_ADMIN_PASSWORD，请先到 Secrets 设定',
     });
     return;
   }
@@ -357,63 +343,60 @@ function requireAdsAuth(req: Request, res: Response, next: NextFunction): void {
 
 // ---------- Auth Endpoints ----------
 app.get('/api/auth/status', (req, res) => {
-  const hasPassword = Boolean(getEnvPassword() || claimedPasswordHash);
+  const hasPassword = Boolean(getEnvPassword());
   const authenticated = hasPassword && verifySessionToken(extractBearerToken(req));
   res.json({
     configured: hasPassword,
-    needsSetup: !hasPassword,
+    needsSetup: false,
+    missingSecret: !hasPassword,
     authenticated,
   });
 });
 
-app.post('/api/auth/setup', (req, res) => {
-  if (getEnvPassword() || claimedPasswordHash) {
-    res.status(403).json({
-      errorCode: 'ALREADY_CONFIGURED',
-      error: '访问密码已设置',
-    });
-    return;
-  }
-  const password =
-    typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-  if (password.length < 6) {
-    res.status(400).json({
-      errorCode: 'WEAK_PASSWORD',
-      error: '密码至少需要 6 个字符',
-    });
-    return;
-  }
-  const rememberMe = req.body?.rememberMe !== false;
-  claimedPasswordHash = hashPassword(password);
-  const session = signSessionToken(rememberMe);
-  res.json(session);
+app.post('/api/auth/setup', (_req, res) => {
+  res.status(403).json({
+    errorCode: 'SETUP_DISABLED',
+    error: '已关闭首次自助设密，请在服务器 Secrets 设定 ADS_ADMIN_PASSWORD',
+  });
 });
 
 app.post('/api/auth/login', (req, res) => {
-  const hasPassword = Boolean(getEnvPassword() || claimedPasswordHash);
-  if (!hasPassword) {
-    res.status(401).json({
-      errorCode: 'AUTH_REQUIRED',
-      needsSetup: true,
-      error: '请先设置访问密码',
+  if (!getEnvPassword()) {
+    res.status(503).json({
+      errorCode: 'PASSWORD_NOT_CONFIGURED',
+      missingSecret: true,
+      error: '服务器未设定 ADS_ADMIN_PASSWORD，拒绝登录，请先到 Secrets 设定',
     });
     return;
   }
   const key = getClientKey(req);
-  if (isRateLimited(key)) {
+  const remainingMs = getLockoutRemainingMs(key);
+  if (remainingMs > 0) {
+    const mins = Math.max(1, Math.ceil(remainingMs / 60000));
     res.status(429).json({
       errorCode: 'RATE_LIMITED',
-      error: '尝试次数过多，请 15 分钟后再试',
+      retryAfterMs: remainingMs,
+      error: `连续错误次数过多，已暂停登录，请 ${mins} 分钟后再试`,
     });
     return;
   }
   const password =
     typeof req.body?.password === 'string' ? req.body.password : '';
   if (!verifyOwnerPassword(password)) {
-    recordLoginFailure(key);
+    const result = recordLoginFailure(key);
+    if (result.locked) {
+      res.status(429).json({
+        errorCode: 'RATE_LIMITED',
+        retryAfterMs: LOGIN_WINDOW_MS,
+        error: '连续输错密码 5 次，已暂停登录 15 分钟',
+      });
+      return;
+    }
+    const left = Math.max(0, LOGIN_MAX_FAILURES - result.count);
     res.status(401).json({
       errorCode: 'INVALID_PASSWORD',
-      error: '密码错误',
+      attemptsLeft: left,
+      error: `密码错误（还可尝试 ${left} 次）`,
     });
     return;
   }
@@ -1311,6 +1294,599 @@ async function handleFbAdsRequest(req: Request, res: Response) {
 
 app.get('/api/fb-ads', requireAdsAuth, handleFbAdsRequest);
 app.get('/api/meta/ads', requireAdsAuth, handleFbAdsRequest);
+
+// ---------- Public KPDN PriceCatcher Retail Proxy (No DB, KL -> Selangor) ----------
+const KPDN_ITEM_CSV_URL = 'https://storage.data.gov.my/pricecatcher/lookup_item.csv';
+const KPDN_PREMISE_CSV_URL = 'https://storage.data.gov.my/pricecatcher/lookup_premise.csv';
+const KPDN_PRICE_BASE_URL = 'https://storage.data.gov.my/pricecatcher/pricecatcher_';
+const KPDN_FRESH_WINDOW_DAYS = 14;
+const KPDN_CACHE_TTL_MS = 30 * 60 * 1000;
+const KPDN_FORCE_COOLDOWN_MS = 5 * 60 * 1000;
+
+type KpdnChannel = 'hypermarket' | 'supermarket' | 'wet_market' | 'other';
+
+interface KpdnPremiseMeta {
+  premiseCode: string;
+  premiseName: string;
+  address: string;
+  premiseType: string;
+  channel: KpdnChannel;
+  state: 'W.P. Kuala Lumpur' | 'Selangor';
+  district: string;
+}
+
+interface KpdnCatalogEntry {
+  itemCode: string;
+  kpdnName: string;
+  officialUnit: string;
+  unit: string;
+}
+
+interface KpdnRawPriceRow {
+  date: string;
+  premiseCode: string;
+  itemCode: string;
+  price: number;
+}
+
+interface KpdnCompactStore {
+  premiseCode: string;
+  premiseName: string;
+  address: string;
+  premiseType: string;
+  channel: KpdnChannel;
+  state: 'W.P. Kuala Lumpur' | 'Selangor';
+  district: string;
+  price: number;
+  date: string;
+}
+
+interface KpdnCompactItem {
+  itemCode: string;
+  kpdnName: string;
+  officialUnit: string;
+  unit: string;
+  region: 'KL' | 'Selangor' | null;
+  isLastQuote: boolean;
+  updatedDate: string;
+  summary: { min: number; avg: number; max: number; count: number } | null;
+  trendPoints: Array<{ date: string; label: string; avg: number }>;
+  trendPct: number;
+  stores: KpdnCompactStore[];
+}
+
+interface KpdnRetailPayload {
+  updatedDate: string;
+  fetchedAt: number;
+  monthsChecked: string[];
+  stale: boolean;
+  items: KpdnCompactItem[];
+}
+
+let kpdnCache: KpdnRetailPayload | null = null;
+let kpdnInFlight: Promise<KpdnRetailPayload> | null = null;
+let kpdnLastUpstreamAttemptAt = 0;
+
+function kpdnRound2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function kpdnFormatShortDate(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number);
+  return `${d}/${m}`;
+}
+
+function kpdnNormalizeUnit(raw: string): string {
+  const clean = raw.trim().toLowerCase();
+  if (clean === '1kg' || clean === '1 kg') return '1 kg';
+  if (clean === '1 biji' || clean === 'sebiji' || clean === '1biji') return '1 pc';
+  return raw.trim() || '1 unit';
+}
+
+function kpdnParseCsvLine(line: string): string[] {
+  const cols: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cols.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur);
+  return cols;
+}
+
+function kpdnClassifyChannel(premiseType: string): KpdnChannel | null {
+  const lower = premiseType.trim().toLowerCase();
+  if (!lower) return null;
+  if (
+    lower.includes('restoran') ||
+    lower.includes('foodcourt') ||
+    lower.includes('medan selera')
+  ) {
+    return null;
+  }
+  if (lower.includes('hypermarket')) return 'hypermarket';
+  if (lower.includes('supermarket') || lower.includes('pasar raya')) {
+    return 'supermarket';
+  }
+  if (
+    lower.includes('pasar basah') ||
+    lower.includes('pasar malam') ||
+    lower.includes('pasar pagi')
+  ) {
+    return 'wet_market';
+  }
+  return 'other';
+}
+
+function kpdnGetMonthKeysAsc(): string[] {
+  const myt = new Date(Date.now() + 8 * 60 * 60 * 1000);
+  const y = myt.getUTCFullYear();
+  const m = myt.getUTCMonth();
+  const prevDate = new Date(Date.UTC(y, m - 1, 1));
+  const prev = `${prevDate.getUTCFullYear()}-${String(
+    prevDate.getUTCMonth() + 1,
+  ).padStart(2, '0')}`;
+  const current = `${y}-${String(m + 1).padStart(2, '0')}`;
+  return [prev, current];
+}
+
+function kpdnGetFreshCutoffIso(): string {
+  const mytTodayMs = Date.now() + 8 * 60 * 60 * 1000;
+  const mytDayStartMs = Date.UTC(
+    new Date(mytTodayMs).getUTCFullYear(),
+    new Date(mytTodayMs).getUTCMonth(),
+    new Date(mytTodayMs).getUTCDate(),
+  );
+  const cutoff = new Date(mytDayStartMs - KPDN_FRESH_WINDOW_DAYS * 86_400_000);
+  const y = cutoff.getUTCFullYear();
+  const m = String(cutoff.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(cutoff.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function kpdnBuildRegionMetrics(
+  itemRows: KpdnRawPriceRow[],
+  premises: Map<string, KpdnPremiseMeta>,
+): {
+  updatedDate: string;
+  summary: { min: number; avg: number; max: number; count: number };
+  trendPoints: Array<{ date: string; label: string; avg: number }>;
+  trendPct: number;
+  stores: KpdnCompactStore[];
+} | null {
+  if (itemRows.length === 0) return null;
+
+  const storeMap = new Map<string, KpdnRawPriceRow>();
+  const rowsByDate = new Map<string, KpdnRawPriceRow[]>();
+
+  for (const row of itemRows) {
+    if (!premises.has(row.premiseCode)) continue;
+    const existing = storeMap.get(row.premiseCode);
+    if (!existing || row.date >= existing.date) {
+      storeMap.set(row.premiseCode, row);
+    }
+    const list = rowsByDate.get(row.date);
+    if (list) list.push(row);
+    else rowsByDate.set(row.date, [row]);
+  }
+
+  if (storeMap.size === 0) return null;
+
+  const stores: KpdnCompactStore[] = [];
+  let min = Infinity;
+  let max = -Infinity;
+  let sum = 0;
+  let itemMaxDate = '';
+
+  for (const row of storeMap.values()) {
+    const p = premises.get(row.premiseCode);
+    if (!p) continue;
+    const price = kpdnRound2(row.price);
+    stores.push({
+      premiseCode: p.premiseCode,
+      premiseName: p.premiseName,
+      address: p.address,
+      premiseType: p.premiseType,
+      channel: p.channel,
+      state: p.state,
+      district: p.district,
+      price,
+      date: row.date,
+    });
+    if (price < min) min = price;
+    if (price > max) max = price;
+    sum += price;
+    if (row.date > itemMaxDate) itemMaxDate = row.date;
+  }
+
+  if (stores.length === 0) return null;
+
+  stores.sort((a, b) => {
+    if (a.price !== b.price) return a.price - b.price;
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    return a.premiseName.localeCompare(b.premiseName);
+  });
+
+  const summary = {
+    min: kpdnRound2(min),
+    avg: kpdnRound2(sum / stores.length),
+    max: kpdnRound2(max),
+    count: stores.length,
+  };
+
+  // Exact same per-store latest-price-as-of-date algorithm so last point === summary.avg
+  const allDatesAsc = Array.from(rowsByDate.keys()).sort();
+  const chartDateSet = new Set(allDatesAsc.slice(-7));
+  const runningByStore = new Map<string, number>();
+  const trendPoints: Array<{ date: string; label: string; avg: number }> = [];
+
+  for (const date of allDatesAsc) {
+    const dayRows = rowsByDate.get(date);
+    if (dayRows) {
+      for (const row of dayRows) {
+        runningByStore.set(row.premiseCode, row.price);
+      }
+    }
+    if (chartDateSet.has(date) && runningByStore.size > 0) {
+      let daySum = 0;
+      for (const val of runningByStore.values()) daySum += val;
+      trendPoints.push({
+        date,
+        label: kpdnFormatShortDate(date),
+        avg: kpdnRound2(daySum / runningByStore.size),
+      });
+    }
+  }
+
+  const firstVal = trendPoints[0]?.avg ?? summary.avg;
+  const lastVal = trendPoints[trendPoints.length - 1]?.avg ?? summary.avg;
+  const trendPct =
+    trendPoints.length >= 2 && firstVal > 0
+      ? kpdnRound2(((lastVal - firstVal) / firstVal) * 100)
+      : 0;
+
+  return { updatedDate: itemMaxDate, summary, trendPoints, trendPct, stores };
+}
+
+async function fetchKpdnMonthRows(
+  monthKey: string,
+  validCodes: Set<string>,
+  premises: Map<string, KpdnPremiseMeta>,
+  signal: AbortSignal,
+): Promise<{ rows: KpdnRawPriceRow[]; ok: boolean }> {
+  const url = `${KPDN_PRICE_BASE_URL}${monthKey}.csv`;
+  const csvRes = await fetch(url, { method: 'GET', signal });
+  if (!csvRes.ok || !csvRes.body) {
+    return { rows: [], ok: false };
+  }
+
+  const reader = csvRes.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  const rows: KpdnRawPriceRow[] = [];
+  let carry = '';
+  let skippedHeader = false;
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    if (!skippedHeader) {
+      skippedHeader = true;
+      return;
+    }
+    if (!line) return;
+    const parts = line.split(',');
+    if (parts.length < 4) return;
+
+    const itemCode = parts[2].trim();
+    if (!validCodes.has(itemCode)) return;
+
+    const premiseCode = parts[1].trim();
+    if (!premises.has(premiseCode)) return;
+
+    const date = parts[0].trim();
+    if (!DATE_RE.test(date)) return;
+
+    const price = Number(parts[3]);
+    if (!Number.isFinite(price) || price <= 0 || price > 250) return;
+
+    rows.push({ date, premiseCode, itemCode, price });
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    carry += decoder.decode(value, { stream: true });
+    let nlIdx = carry.indexOf('\n');
+    let start = 0;
+    while (nlIdx !== -1) {
+      processLine(carry.slice(start, nlIdx));
+      start = nlIdx + 1;
+      nlIdx = carry.indexOf('\n', start);
+    }
+    carry = carry.slice(start);
+  }
+  carry += decoder.decode();
+  if (carry.length > 0) processLine(carry);
+
+  return { rows, ok: true };
+}
+
+async function fetchAndBuildKpdnRetailPayload(): Promise<KpdnRetailPayload> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const [itemRes, premiseRes] = await Promise.all([
+      fetch(KPDN_ITEM_CSV_URL, { method: 'GET', signal: controller.signal }),
+      fetch(KPDN_PREMISE_CSV_URL, { method: 'GET', signal: controller.signal }),
+    ]);
+
+    if (!itemRes.ok) throw new Error(`KPDN lookup_item HTTP ${itemRes.status}`);
+    if (!premiseRes.ok) {
+      throw new Error(`KPDN lookup_premise HTTP ${premiseRes.status}`);
+    }
+
+    const [itemCsv, premiseCsv] = await Promise.all([
+      itemRes.text(),
+      premiseRes.text(),
+    ]);
+
+    const catalog: KpdnCatalogEntry[] = [];
+    const validCodes = new Set<string>();
+    const itemLines = itemCsv.split(/\r?\n/);
+    for (let i = 1; i < itemLines.length; i++) {
+      const line = itemLines[i];
+      if (!line) continue;
+      const cols = kpdnParseCsvLine(line);
+      if (cols.length < 5) continue;
+      const itemCode = cols[0].trim();
+      const kpdnName = cols[1].trim();
+      const officialUnit = cols[2].trim();
+      const itemCategory = cols[4].trim().toUpperCase();
+      if (!itemCode || !kpdnName || validCodes.has(itemCode)) continue;
+      if (itemCategory !== 'BUAH-BUAHAN') continue;
+      validCodes.add(itemCode);
+      catalog.push({
+        itemCode,
+        kpdnName,
+        officialUnit,
+        unit: kpdnNormalizeUnit(officialUnit),
+      });
+    }
+
+    const premises = new Map<string, KpdnPremiseMeta>();
+    const premiseLines = premiseCsv.split(/\r?\n/);
+    for (let i = 1; i < premiseLines.length; i++) {
+      const line = premiseLines[i];
+      if (!line) continue;
+      const cols = kpdnParseCsvLine(line);
+      if (cols.length < 6) continue;
+      const premiseCode = cols[0].trim();
+      const premiseName = cols[1].trim();
+      const address = cols[2].trim().replace(/,\s*$/, '');
+      const premiseType = cols[3].trim();
+      const state = cols[4].trim();
+      const district = cols[5].trim();
+      if (!premiseCode || !premiseName) continue;
+      if (state !== 'W.P. Kuala Lumpur' && state !== 'Selangor') continue;
+      const channel = kpdnClassifyChannel(premiseType);
+      if (!channel) continue;
+      premises.set(premiseCode, {
+        premiseCode,
+        premiseName,
+        address,
+        premiseType,
+        channel,
+        state,
+        district:
+          district || (state === 'W.P. Kuala Lumpur' ? 'Kuala Lumpur' : 'Selangor'),
+      });
+    }
+
+    // Fetch BOTH previous and current months in parallel so Jan 1 rollover never empties quotes
+    const monthKeysAsc = kpdnGetMonthKeysAsc();
+    const monthResults = await Promise.all(
+      monthKeysAsc.map((mk) =>
+        fetchKpdnMonthRows(mk, validCodes, premises, controller.signal),
+      ),
+    );
+
+    const anyMonthOk = monthResults.some((r) => r.ok);
+    if (!anyMonthOk) {
+      throw new Error('Failed to fetch both current and previous KPDN month CSVs');
+    }
+
+    const klByItem = new Map<string, KpdnRawPriceRow[]>();
+    const selByItem = new Map<string, KpdnRawPriceRow[]>();
+    let anyRowCount = 0;
+
+    // Merge chronologically (prev month first, then current month)
+    for (const res of monthResults) {
+      for (const row of res.rows) {
+        const p = premises.get(row.premiseCode);
+        if (!p) continue;
+        anyRowCount++;
+        const target = p.state === 'W.P. Kuala Lumpur' ? klByItem : selByItem;
+        const list = target.get(row.itemCode);
+        if (list) list.push(row);
+        else target.set(row.itemCode, [row]);
+      }
+    }
+
+    if (anyRowCount === 0) {
+      throw new Error('No KL or Selangor BUAH-BUAHAN rows found across 2 months');
+    }
+
+    const freshCutoffIso = kpdnGetFreshCutoffIso();
+    let overallMaxDate = '';
+    const items: KpdnCompactItem[] = [];
+
+    for (const entry of catalog) {
+      const klAll = klByItem.get(entry.itemCode) ?? [];
+      const selAll = selByItem.get(entry.itemCode) ?? [];
+      const klFreshRows = klAll.filter((r) => r.date >= freshCutoffIso);
+      const selFreshRows = selAll.filter((r) => r.date >= freshCutoffIso);
+
+      // 1. Prefer quotes strictly within the last 14 days (KL -> Selangor)
+      const klFreshMetrics = kpdnBuildRegionMetrics(klFreshRows, premises);
+      if (klFreshMetrics) {
+        if (klFreshMetrics.updatedDate > overallMaxDate) {
+          overallMaxDate = klFreshMetrics.updatedDate;
+        }
+        items.push({
+          itemCode: entry.itemCode,
+          kpdnName: entry.kpdnName,
+          officialUnit: entry.officialUnit,
+          unit: entry.unit,
+          region: 'KL',
+          isLastQuote: false,
+          updatedDate: klFreshMetrics.updatedDate,
+          summary: klFreshMetrics.summary,
+          trendPoints: klFreshMetrics.trendPoints,
+          trendPct: klFreshMetrics.trendPct,
+          stores: klFreshMetrics.stores,
+        });
+        continue;
+      }
+
+      const selFreshMetrics = kpdnBuildRegionMetrics(selFreshRows, premises);
+      if (selFreshMetrics) {
+        if (selFreshMetrics.updatedDate > overallMaxDate) {
+          overallMaxDate = selFreshMetrics.updatedDate;
+        }
+        items.push({
+          itemCode: entry.itemCode,
+          kpdnName: entry.kpdnName,
+          officialUnit: entry.officialUnit,
+          unit: entry.unit,
+          region: 'Selangor',
+          isLastQuote: false,
+          updatedDate: selFreshMetrics.updatedDate,
+          summary: selFreshMetrics.summary,
+          trendPoints: selFreshMetrics.trendPoints,
+          trendPct: selFreshMetrics.trendPct,
+          stores: selFreshMetrics.stores,
+        });
+        continue;
+      }
+
+      // 2. Only when zero quotes exist in the last 14 days, fall back to last quote in the 2-month window
+      const klLastMetrics = kpdnBuildRegionMetrics(klAll, premises);
+      if (klLastMetrics) {
+        if (klLastMetrics.updatedDate > overallMaxDate) {
+          overallMaxDate = klLastMetrics.updatedDate;
+        }
+        items.push({
+          itemCode: entry.itemCode,
+          kpdnName: entry.kpdnName,
+          officialUnit: entry.officialUnit,
+          unit: entry.unit,
+          region: 'KL',
+          isLastQuote: true,
+          updatedDate: klLastMetrics.updatedDate,
+          summary: klLastMetrics.summary,
+          trendPoints: klLastMetrics.trendPoints,
+          trendPct: klLastMetrics.trendPct,
+          stores: klLastMetrics.stores,
+        });
+        continue;
+      }
+
+      const selLastMetrics = kpdnBuildRegionMetrics(selAll, premises);
+      if (selLastMetrics) {
+        if (selLastMetrics.updatedDate > overallMaxDate) {
+          overallMaxDate = selLastMetrics.updatedDate;
+        }
+        items.push({
+          itemCode: entry.itemCode,
+          kpdnName: entry.kpdnName,
+          officialUnit: entry.officialUnit,
+          unit: entry.unit,
+          region: 'Selangor',
+          isLastQuote: true,
+          updatedDate: selLastMetrics.updatedDate,
+          summary: selLastMetrics.summary,
+          trendPoints: selLastMetrics.trendPoints,
+          trendPct: selLastMetrics.trendPct,
+          stores: selLastMetrics.stores,
+        });
+        continue;
+      }
+
+      items.push({
+        itemCode: entry.itemCode,
+        kpdnName: entry.kpdnName,
+        officialUnit: entry.officialUnit,
+        unit: entry.unit,
+        region: null,
+        isLastQuote: false,
+        updatedDate: '',
+        summary: null,
+        trendPoints: [],
+        trendPct: 0,
+        stores: [],
+      });
+    }
+
+    return {
+      updatedDate: overallMaxDate,
+      fetchedAt: Date.now(),
+      monthsChecked: monthKeysAsc.filter((_, idx) => monthResults[idx].ok),
+      stale: false,
+      items,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+app.get('/api/kpdn-retail', async (req, res) => {
+  const force = req.query['force'] === '1';
+  const now = Date.now();
+  const cacheFresh = kpdnCache !== null && now - kpdnCache.fetchedAt < KPDN_CACHE_TTL_MS;
+  const forceAllowed = now - kpdnLastUpstreamAttemptAt >= KPDN_FORCE_COOLDOWN_MS;
+
+  if (kpdnCache && (cacheFresh && !(force && forceAllowed))) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(kpdnCache);
+    return;
+  }
+
+  try {
+    if (!kpdnInFlight) {
+      kpdnLastUpstreamAttemptAt = now;
+      kpdnInFlight = fetchAndBuildKpdnRetailPayload().finally(() => {
+        kpdnInFlight = null;
+      });
+    }
+    const payload = await kpdnInFlight;
+    kpdnCache = payload;
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(payload);
+  } catch (err) {
+    console.error('KPDN retail fetch failed:', err instanceof Error ? err.message : err);
+    if (kpdnCache) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ...kpdnCache, stale: true });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(502).json({
+      error: 'KPDN retail data temporarily unavailable',
+    });
+  }
+});
 
 async function startServer() {
   const port = Number(process.env['PORT'] || 3000);

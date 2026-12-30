@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -31,6 +31,10 @@ import { apiUrl } from '../utils/api';
 
 interface FbAdsPageProps {
   lang: Language;
+  authToken: string;
+  onAuthInvalidated: (notice?: string) => void;
+  onLockNow: () => void;
+  onLogoutAll: () => Promise<void>;
 }
 
 type MainTab = 'overview' | 'ads' | 'trends' | 'placements';
@@ -38,63 +42,6 @@ type AdFilter = 'all' | 'seeding' | 'sales' | 'active' | 'paused';
 type TrendMetric = 'spend' | 'thruPlay' | 'waConv' | 'clicks' | 'impressions';
 
 const HIDDEN_ADS_KEY = 'fruitledger_fb_ads_hidden_v1';
-const ADS_SESSION_KEY = 'fruitledger_ads_session_v1';
-
-interface StoredAdsSession {
-  token: string;
-  expiresAt: number;
-}
-
-function loadStoredSession(): string {
-  try {
-    const rawLocal = localStorage.getItem(ADS_SESSION_KEY);
-    const rawSession = sessionStorage.getItem(ADS_SESSION_KEY);
-    const raw = rawLocal || rawSession;
-    if (!raw) return '';
-    const parsed = JSON.parse(raw) as Partial<StoredAdsSession>;
-    if (
-      typeof parsed.token !== 'string' ||
-      !parsed.token ||
-      typeof parsed.expiresAt !== 'number' ||
-      parsed.expiresAt <= Date.now()
-    ) {
-      localStorage.removeItem(ADS_SESSION_KEY);
-      sessionStorage.removeItem(ADS_SESSION_KEY);
-      return '';
-    }
-    return parsed.token;
-  } catch {
-    return '';
-  }
-}
-
-function saveStoredSession(
-  token: string,
-  expiresAt: number,
-  rememberMe: boolean
-): void {
-  try {
-    const payload = JSON.stringify({ token, expiresAt });
-    if (rememberMe) {
-      localStorage.setItem(ADS_SESSION_KEY, payload);
-      sessionStorage.removeItem(ADS_SESSION_KEY);
-    } else {
-      sessionStorage.setItem(ADS_SESSION_KEY, payload);
-      localStorage.removeItem(ADS_SESSION_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function clearStoredSession(): void {
-  try {
-    localStorage.removeItem(ADS_SESSION_KEY);
-    sessionStorage.removeItem(ADS_SESSION_KEY);
-  } catch {
-    // ignore storage errors
-  }
-}
 
 function getMalaysiaToday(): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -187,7 +134,13 @@ function deltaPct(curr: number, prev: number): number | null {
   return ((curr - prev) / prev) * 100;
 }
 
-export function FbAdsPage({ lang }: FbAdsPageProps) {
+export function FbAdsPage({
+  lang,
+  authToken,
+  onAuthInvalidated,
+  onLockNow,
+  onLogoutAll,
+}: FbAdsPageProps) {
   const zh = lang === 'zh';
   const noDataLabel = zh ? '无数据' : 'N/A';
 
@@ -208,16 +161,6 @@ export function FbAdsPage({ lang }: FbAdsPageProps) {
   const [trendMetric, setTrendMetric] = useState<TrendMetric>('spend');
   const [selectedTrendDate, setSelectedTrendDate] = useState<string | null>(null);
 
-  // Auth state (token persisted 30d in localStorage if Remember me ticked, else sessionStorage)
-  const [authToken, setAuthToken] = useState<string>(() => loadStoredSession());
-  const [authReady, setAuthReady] = useState(false);
-  const [needsSetup, setNeedsSetup] = useState(false);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [passwordInput, setPasswordInput] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
-  const [authSubmitting, setAuthSubmitting] = useState(false);
-  const [authError, setAuthError] = useState('');
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
 
@@ -227,41 +170,6 @@ export function FbAdsPage({ lang }: FbAdsPageProps) {
   const [errorMsg, setErrorMsg] = useState('');
   const [data, setData] = useState<MetaAdsDashboardResponse | null>(null);
   const [copied, setCopied] = useState(false);
-
-  const checkAuthStatus = useCallback(async (tokenToCheck: string) => {
-    try {
-      const headers: Record<string, string> = {};
-      if (tokenToCheck) {
-        headers['Authorization'] = `Bearer ${tokenToCheck}`;
-      }
-      const resp = await fetch(apiUrl('/api/auth/status'), { headers });
-      const json = (await resp.json()) as {
-        needsSetup?: boolean;
-        authenticated?: boolean;
-      };
-      setNeedsSetup(Boolean(json.needsSetup));
-      if (json.authenticated && tokenToCheck) {
-        setAuthenticated(true);
-      } else {
-        setAuthenticated(false);
-        if (tokenToCheck) {
-          clearStoredSession();
-          setAuthToken('');
-        }
-      }
-    } catch {
-      setAuthError(
-        zh ? '无法连接服务器，请检查网络' : 'Cannot reach server, check network'
-      );
-    } finally {
-      setAuthReady(true);
-    }
-  }, [zh]);
-
-  useEffect(() => {
-    checkAuthStatus(authToken);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (!accountMenuOpen) return;
@@ -278,7 +186,7 @@ export function FbAdsPage({ lang }: FbAdsPageProps) {
   }, [accountMenuOpen]);
 
   const loadAds = useCallback(async () => {
-    if (!authenticated || !authToken) return;
+    if (!authToken) return;
     setLoading(true);
     setErrorCode('');
     setErrorMsg('');
@@ -298,19 +206,14 @@ export function FbAdsPage({ lang }: FbAdsPageProps) {
       const json = (await resp.json()) as Partial<MetaAdsDashboardResponse> & {
         errorCode?: string;
         error?: string;
-        needsSetup?: boolean;
       };
       if (resp.status === 401 && json.errorCode !== 'TOKEN_EXPIRED') {
-        clearStoredSession();
-        setAuthToken('');
-        setAuthenticated(false);
-        setNeedsSetup(Boolean(json.needsSetup));
         setData(null);
-        setAuthError(
-          json.needsSetup
+        onAuthInvalidated(
+          json.errorCode === 'PASSWORD_NOT_CONFIGURED'
             ? zh
-              ? '请先设置访问密码'
-              : 'Please set an access password'
+              ? '服务器尚未设定 ADS_ADMIN_PASSWORD，请先到 Secrets 设定'
+              : 'ADS_ADMIN_PASSWORD is not configured in Secrets'
             : zh
             ? '登录已过期，请重新登录'
             : 'Session expired, please sign in again'
@@ -338,99 +241,28 @@ export function FbAdsPage({ lang }: FbAdsPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [authenticated, authToken, preset, since, until, zh]);
+  }, [authToken, preset, since, until, zh, onAuthInvalidated]);
 
   useEffect(() => {
-    if (authenticated && authToken) {
+    if (authToken) {
       loadAds();
     }
-  }, [authenticated, authToken, loadAds]);
+  }, [authToken, loadAds]);
 
-  const handleAuthSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    const pwd = passwordInput;
-    if (needsSetup && pwd.trim().length < 6) {
-      setAuthError(
-        zh ? '密码至少需要 6 个字符' : 'Password must be at least 6 characters'
-      );
-      return;
-    }
-    if (!pwd) {
-      setAuthError(zh ? '请输入密码' : 'Please enter password');
-      return;
-    }
-    setAuthSubmitting(true);
-    try {
-      const endpoint = needsSetup ? '/api/auth/setup' : '/api/auth/login';
-      const resp = await fetch(apiUrl(endpoint), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: pwd, rememberMe }),
-      });
-      const json = (await resp.json()) as {
-        token?: string;
-        expiresAt?: number;
-        error?: string;
-        needsSetup?: boolean;
-      };
-      if (!resp.ok || !json.token || !json.expiresAt) {
-        if (json.needsSetup) setNeedsSetup(true);
-        setAuthError(
-          json.error || (zh ? '登录失败，请重试' : 'Sign in failed, try again')
-        );
-        return;
-      }
-      saveStoredSession(json.token, json.expiresAt, rememberMe);
-      setAuthToken(json.token);
-      setNeedsSetup(false);
-      setAuthenticated(true);
-      setPasswordInput('');
-      setAuthError('');
-    } catch {
-      setAuthError(zh ? '网络错误，请重试' : 'Network error, please retry');
-    } finally {
-      setAuthSubmitting(false);
-    }
-  };
-
-  const handleSignOut = async () => {
+  const handleLockClick = () => {
     setAccountMenuOpen(false);
-    try {
-      await fetch(apiUrl('/api/auth/logout'), {
-        method: 'POST',
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-      });
-    } catch {
-      // ignore network error during sign out
-    }
-    clearStoredSession();
-    setAuthToken('');
-    setAuthenticated(false);
     setData(null);
     setErrorCode('');
     setErrorMsg('');
+    onLockNow();
   };
 
   const handleSignOutAll = async () => {
     setAccountMenuOpen(false);
-    try {
-      await fetch(apiUrl('/api/auth/logout-all'), {
-        method: 'POST',
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-      });
-    } catch {
-      // ignore network error during sign out all
-    }
-    clearStoredSession();
-    setAuthToken('');
-    setAuthenticated(false);
     setData(null);
     setErrorCode('');
     setErrorMsg('');
-    setAuthError(
-      zh ? '已退出所有设备，请重新登录' : 'Signed out from all devices'
-    );
+    await onLogoutAll();
   };
 
   const handleSelectPreset = (nextPreset: MetaDatePreset) => {
@@ -674,121 +506,6 @@ export function FbAdsPage({ lang }: FbAdsPageProps) {
       ]
     : [];
 
-  // Auth loading state
-  if (!authReady) {
-    return (
-      <section className="flex min-h-[240px] items-center justify-center rounded-2xl border border-slate-200 bg-white dark:border-[#2e3428] dark:bg-[#191d16]">
-        <Loader2 className="h-5 w-5 animate-spin text-amber-600 dark:text-[#F5B027]" />
-      </section>
-    );
-  }
-
-  // Server-enforced Login / First-run setup gate
-  if (!authenticated) {
-    return (
-      <section className="mx-auto max-w-sm rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#2e3428] dark:bg-[#191d16]">
-        <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-[#F5B027]">
-            <Lock className="h-6 w-6" />
-          </div>
-          <h2 className="mt-3 text-[16px] font-bold text-slate-900 dark:text-white">
-            {needsSetup
-              ? zh
-                ? '设置广告访问密码'
-                : 'Set Ads Access Password'
-              : zh
-              ? '登录查看广告数据'
-              : 'Sign in to View Ads'}
-          </h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {needsSetup
-              ? zh
-                ? '首次使用请先设置密码（至少 6 位）'
-                : 'Create a password (min 6 characters) to protect your ads data'
-              : zh
-              ? '输入密码以读取服务器端广告数据'
-              : 'Enter your password to load server-protected ad data'}
-          </p>
-        </div>
-
-        <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
-          <div>
-            <label
-              htmlFor="ads-auth-password"
-              className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300"
-            >
-              {zh ? '访问密码' : 'Password'}
-            </label>
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 focus-within:border-amber-500 dark:border-[#32382c] dark:bg-[#22261d]">
-              <input
-                id="ads-auth-password"
-                type={showPassword ? 'text' : 'password'}
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                autoComplete={needsSetup ? 'new-password' : 'current-password'}
-                placeholder={zh ? '请输入密码' : 'Enter password'}
-                className="min-h-[42px] w-full min-w-0 bg-transparent text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={
-                  showPassword
-                    ? zh
-                      ? '隐藏密码'
-                      : 'Hide password'
-                    : zh
-                    ? '显示密码'
-                    : 'Show password'
-                }
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-              </button>
-            </div>
-          </div>
-
-          <label className="flex cursor-pointer select-none items-center gap-2.5 text-[13px] text-slate-700 dark:text-slate-200">
-            <input
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(e) => setRememberMe(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 accent-[#F59E0B]"
-            />
-            <span>{zh ? '记住我' : 'Remember me'}</span>
-          </label>
-
-          {authError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
-              {authError}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={authSubmitting}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F59E0B] px-4 text-[13px] font-bold text-[#111310] transition-colors hover:bg-[#E08E06] disabled:opacity-60"
-          >
-            {authSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>
-              {needsSetup
-                ? zh
-                  ? '保存并进入'
-                  : 'Save & Sign in'
-                : zh
-                ? '登录'
-                : 'Sign in'}
-            </span>
-          </button>
-        </form>
-      </section>
-    );
-  }
-
   return (
     <div className="space-y-3.5">
       {/* Compact Account & Actions Row */}
@@ -823,12 +540,12 @@ export function FbAdsPage({ lang }: FbAdsPageProps) {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
-          {/* Sign out / Sign out all devices menu */}
+          {/* Lock now / Sign out all devices menu */}
           <div ref={accountMenuRef} className="relative">
             <button
               type="button"
               onClick={() => setAccountMenuOpen((o) => !o)}
-              aria-label={zh ? '退出选项' : 'Sign out options'}
+              aria-label={zh ? '锁定选项' : 'Lock options'}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-[#2e3428] dark:bg-[#191d16] dark:text-slate-300 dark:hover:bg-[#23281f]"
             >
               <LogOut className="h-4 w-4" />
@@ -838,18 +555,18 @@ export function FbAdsPage({ lang }: FbAdsPageProps) {
               <div className="absolute right-0 top-[calc(100%+6px)] z-30 min-w-[180px] overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-lg dark:border-[#32382c] dark:bg-[#1f241a]">
                 <button
                   type="button"
-                  onClick={handleSignOut}
+                  onClick={handleLockClick}
                   className="flex w-full items-center gap-2 whitespace-nowrap px-4 py-2.5 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-[#2a3023]"
                 >
-                  <LogOut className="h-3.5 w-3.5 shrink-0" />
-                  <span>{zh ? '退出登录' : 'Sign out'}</span>
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  <span>{zh ? '立即锁定' : 'Lock Now'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleSignOutAll}
                   className="flex w-full items-center gap-2 whitespace-nowrap border-t border-slate-100 px-4 py-2.5 text-left text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 dark:border-[#2a3023] dark:text-rose-400 dark:hover:bg-rose-500/10"
                 >
-                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
                   <span>{zh ? '退出所有设备' : 'Sign out all devices'}</span>
                 </button>
               </div>

@@ -57,7 +57,13 @@ export interface StoreSettings {
   bankAccountName?: string;
 }
 
-export type CustomerStatus = 'unsold' | 'in_progress' | 'closed';
+export type CustomerStatus = 'unsold' | 'in_progress' | 'closed' | 'invalid';
+
+export type CustomerSource =
+  | 'fb_ads'
+  | 'broadcast_list'
+  | 'google_traffic'
+  | 'referral';
 
 export interface CustomerRecord {
   id: string;
@@ -65,6 +71,7 @@ export interface CustomerRecord {
   area: string;
   contact?: string;
   phone?: string;
+  source?: CustomerSource;
   note?: string;
   status: CustomerStatus;
   closedDate?: string; // YYYY-MM-DD when marked closed (已成交)
@@ -97,6 +104,7 @@ export type AppPage =
   | 'fb_ads'
   | 'debts'
   | 'products'
+  | 'market_prices'
   | 'backup'
   | 'settings';
 

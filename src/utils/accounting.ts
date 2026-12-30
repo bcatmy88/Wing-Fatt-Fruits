@@ -631,8 +631,8 @@ export function exportCustomersCsv(
 
   const header =
     lang === 'zh'
-      ? ['客户ID', '公司名称', '店面地区', '联系人', '电话', '状态', '成交日期', '备注', '创建日期']
-      : ['Customer ID', 'Company Name', 'Area', 'Contact', 'Phone', 'Status', 'Closed Date', 'Note', 'Created Date'];
+      ? ['客户ID', '公司名称', '店面地区', '联系人', '电话', '客户来源', '状态', '成交日期', '备注', '创建日期']
+      : ['Customer ID', 'Company Name', 'Area', 'Contact', 'Phone', 'Source', 'Status', 'Closed Date', 'Note', 'Created Date'];
 
   const escapeCsv = (val: string | number) => {
     const str = String(val ?? '');
@@ -644,9 +644,31 @@ export function exportCustomersCsv(
 
   const statusText = (s: CustomerRecord['status']) => {
     if (lang === 'zh') {
-      return s === 'closed' ? '已成交' : s === 'in_progress' ? '销售中' : '未销售';
+      if (s === 'closed') return '已成交';
+      if (s === 'in_progress') return '销售中';
+      if (s === 'invalid') return '无效客户';
+      return '未销售';
     }
-    return s === 'closed' ? 'Closed' : s === 'in_progress' ? 'In Progress' : 'Unsold';
+    if (s === 'closed') return 'Closed';
+    if (s === 'in_progress') return 'In Progress';
+    if (s === 'invalid') return 'Invalid';
+    return 'Unsold';
+  };
+
+  const sourceText = (src?: CustomerRecord['source']) => {
+    if (!src) return '';
+    if (lang === 'zh') {
+      if (src === 'fb_ads') return 'FB 广告';
+      if (src === 'broadcast_list') return '群发名单';
+      if (src === 'google_traffic') return 'Google 流量';
+      if (src === 'referral') return '转介绍';
+      return '';
+    }
+    if (src === 'fb_ads') return 'FB Ads';
+    if (src === 'broadcast_list') return 'Broadcast List';
+    if (src === 'google_traffic') return 'Google Traffic';
+    if (src === 'referral') return 'Referral';
+    return '';
   };
 
   const lines = [header.map(escapeCsv).join(',')];
@@ -661,6 +683,7 @@ export function exportCustomersCsv(
         c.area,
         c.contact ?? '',
         c.phone ?? '',
+        sourceText(c.source),
         statusText(c.status),
         c.closedDate ?? '',
         c.note ?? '',
@@ -740,6 +763,7 @@ export function exportBackupJson(
       area: c.area,
       contact: c.contact ?? undefined,
       phone: c.phone ?? undefined,
+      source: c.source ?? undefined,
       note: c.note ?? undefined,
       status: c.status,
       closedDate: c.closedDate ?? undefined,
@@ -837,9 +861,18 @@ export function parseBackupJson(raw: string): BackupPayload | null {
               typeof c.phone === 'string' && normalizePhone(c.phone)
                 ? normalizePhone(c.phone)
                 : undefined,
+            source:
+              c.source === 'fb_ads' ||
+              c.source === 'broadcast_list' ||
+              c.source === 'google_traffic' ||
+              c.source === 'referral'
+                ? c.source
+                : undefined,
             note: typeof c.note === 'string' ? c.note : undefined,
             status:
-              c.status === 'closed' || c.status === 'in_progress'
+              c.status === 'closed' ||
+              c.status === 'in_progress' ||
+              c.status === 'invalid'
                 ? c.status
                 : 'unsold',
             closedDate:

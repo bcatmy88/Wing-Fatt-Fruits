@@ -241,7 +241,8 @@ html.dark .placeholder\:text-slate-300::placeholder {
 /* Neutral Hovers */
 html.dark .hover\:bg-slate-50:hover:not(.a4-paper, .a4-paper *),
 html.dark .hover\:bg-slate-50\/70:hover:not(.a4-paper, .a4-paper *),
-html.dark .hover\:bg-slate-50\/80:hover:not(.a4-paper, .a4-paper *) {
+html.dark .hover\:bg-slate-50\/80:hover:not(.a4-paper, .a4-paper *),
+html.dark .group:hover .group-hover\:bg-slate-50:not(.a4-paper, .a4-paper *) {
   background-color: #252a20;
 }
 html.dark .hover\:bg-slate-100:hover:not(.a4-paper, .a4-paper *) {
@@ -283,7 +284,8 @@ html.dark .text-\[\#2E6F36\]:not(.a4-paper, .a4-paper *),
 html.dark .text-\[\#225729\]:not(.a4-paper, .a4-paper *) {
   color: #7bd689;
 }
-html.dark .hover\:bg-\[\#E7F5E9\]:hover:not(.a4-paper, .a4-paper *) {
+html.dark .hover\:bg-\[\#E7F5E9\]:hover:not(.a4-paper, .a4-paper *),
+html.dark .group:hover .group-hover\:bg-\[\#E7F5E9\]:not(.a4-paper, .a4-paper *) {
   background-color: #1d3121;
 }
 
@@ -351,13 +353,17 @@ html.dark .hover\:bg-\[\#FEECC8\]:hover:not(.a4-paper, .a4-paper *) {
 html.dark .bg-\[\#EDF5FA\]:not(.a4-paper, .a4-paper *) {
   background-color: #16242f;
 }
+html.dark .bg-\[\#E3EFF7\]:not(.a4-paper, .a4-paper *) {
+  background-color: #1b2e3d;
+}
 html.dark .border-\[\#C6DFEE\]:not(.a4-paper, .a4-paper *) {
   border-color: #2c4c63;
 }
 html.dark .text-\[\#1B5E8A\]:not(.a4-paper, .a4-paper *) {
   color: #84c3ee;
 }
-html.dark .hover\:bg-\[\#DCECF5\]:hover:not(.a4-paper, .a4-paper *) {
+html.dark .hover\:bg-\[\#DCECF5\]:hover:not(.a4-paper, .a4-paper *),
+html.dark .group:hover .group-hover\:bg-\[\#DCECF5\]:not(.a4-paper, .a4-paper *) {
   background-color: #1d3140;
 }
 

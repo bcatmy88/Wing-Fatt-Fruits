@@ -5,18 +5,24 @@ import {
   CheckCircle2,
   Copy,
   FileText,
+  Globe,
   MapPin,
+  Megaphone,
   Pencil,
   Plus,
   Search,
+  Send,
   SlidersHorizontal,
   Trash2,
   Upload,
   User,
+  UserX,
+  Users,
   X,
 } from 'lucide-react';
 import {
   CustomerRecord,
+  CustomerSource,
   CustomerStatus,
   Language,
   Transaction,
@@ -164,7 +170,7 @@ export function CustomersPage({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOpen, setSortOpen] = useState(false);
   const [sortBy, setSortBy] = useState<
-    'in_progress_first' | 'closed_first' | 'unsold_first'
+    'in_progress_first' | 'closed_first' | 'unsold_first' | 'invalid_first'
   >('in_progress_first');
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -189,7 +195,7 @@ export function CustomersPage({
   }, [sortOpen]);
 
   const sortOptions: {
-    id: 'in_progress_first' | 'closed_first' | 'unsold_first';
+    id: 'in_progress_first' | 'closed_first' | 'unsold_first' | 'invalid_first';
     label: string;
   }[] = [
     {
@@ -203,6 +209,10 @@ export function CustomersPage({
     {
       id: 'unsold_first',
       label: lang === 'zh' ? '从未销售开始' : 'Unsold First',
+    },
+    {
+      id: 'invalid_first',
+      label: lang === 'zh' ? '从无效客户开始' : 'Invalid First',
     },
   ];
 
@@ -219,6 +229,7 @@ export function CustomersPage({
   const [area, setArea] = useState('');
   const [contact, setContact] = useState('');
   const [phone, setPhone] = useState('');
+  const [formSource, setFormSource] = useState<CustomerSource | ''>('');
   const [formStatus, setFormStatus] = useState<CustomerStatus>('unsold');
   const [formError, setFormError] = useState('');
 
@@ -249,6 +260,20 @@ export function CustomersPage({
   const activeFilterCount =
     (statusFilter !== 'all' ? 1 : 0) + (areaFilter !== 'all' ? 1 : 0);
 
+  const sourceOptions: {
+    id: CustomerSource;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'fb_ads', label: t.sourceFbAds, icon: Megaphone },
+    { id: 'broadcast_list', label: t.sourceBroadcast, icon: Send },
+    { id: 'google_traffic', label: t.sourceGoogle, icon: Globe },
+    { id: 'referral', label: t.sourceReferral, icon: Users },
+  ];
+
+  const getSourceMeta = (src?: CustomerSource) =>
+    sourceOptions.find((opt) => opt.id === src) ?? null;
+
   const filteredCustomers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return customers
@@ -256,7 +281,16 @@ export function CustomersPage({
         if (statusFilter !== 'all' && c.status !== statusFilter) return false;
         if (areaFilter !== 'all' && c.area.trim() !== areaFilter) return false;
         if (q) {
-          const hay = [c.companyName, c.area, c.contact ?? '', c.phone ?? '']
+          const sourceLabel = c.source
+            ? sourceOptions.find((opt) => opt.id === c.source)?.label ?? ''
+            : '';
+          const hay = [
+            c.companyName,
+            c.area,
+            c.contact ?? '',
+            c.phone ?? '',
+            sourceLabel,
+          ]
             .join(' ')
             .toLowerCase();
           if (!hay.includes(q)) return false;
@@ -266,15 +300,17 @@ export function CustomersPage({
       .sort((a, b) => {
         const rankMap: Record<CustomerStatus, number> =
           sortBy === 'closed_first'
-            ? { closed: 0, in_progress: 1, unsold: 2 }
+            ? { closed: 0, in_progress: 1, unsold: 2, invalid: 3 }
             : sortBy === 'in_progress_first'
-            ? { in_progress: 0, closed: 1, unsold: 2 }
-            : { unsold: 0, in_progress: 1, closed: 2 };
+            ? { in_progress: 0, closed: 1, unsold: 2, invalid: 3 }
+            : sortBy === 'invalid_first'
+            ? { invalid: 0, in_progress: 1, closed: 2, unsold: 3 }
+            : { unsold: 0, in_progress: 1, closed: 2, invalid: 3 };
         const diff = rankMap[a.status] - rankMap[b.status];
         if (diff !== 0) return diff;
         return b.createdAt - a.createdAt;
       });
-  }, [customers, statusFilter, areaFilter, searchQuery, sortBy]);
+  }, [customers, statusFilter, areaFilter, searchQuery, sortBy, lang]);
 
   const getClosedDateForCurrentMonth = () => {
     const today = new Date().toISOString().slice(0, 10);
@@ -295,6 +331,7 @@ export function CustomersPage({
     setArea('');
     setContact('');
     setPhone('');
+    setFormSource('');
     setFormStatus('unsold');
     setFormError('');
     setModalMode({ kind: 'add' });
@@ -305,6 +342,7 @@ export function CustomersPage({
     setArea(customer.area);
     setContact(customer.contact ?? '');
     setPhone(normalizePhone(customer.phone));
+    setFormSource(customer.source ?? '');
     setFormStatus(customer.status);
     setFormError('');
     setModalMode({ kind: 'edit', customer });
@@ -385,6 +423,7 @@ export function CustomersPage({
         area: area.trim(),
         contact: contact.trim() || undefined,
         phone: cleanPhone || undefined,
+        source: formSource || undefined,
         status: formStatus,
         closedDate:
           formStatus === 'closed'
@@ -397,6 +436,7 @@ export function CustomersPage({
         area: area.trim(),
         contact: contact.trim() || undefined,
         phone: cleanPhone || undefined,
+        source: formSource || undefined,
         status: formStatus,
         closedDate:
           formStatus === 'closed' ? getClosedDateForCurrentMonth() : undefined,
@@ -409,6 +449,7 @@ export function CustomersPage({
     { id: 'unsold', label: t.statusUnsold },
     { id: 'in_progress', label: t.statusInProgress },
     { id: 'closed', label: t.statusClosed },
+    { id: 'invalid', label: t.statusInvalid },
   ];
 
   return (
@@ -570,11 +611,11 @@ export function CustomersPage({
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => setStatusFilter('all')}
-                  className={`min-h-[36px] whitespace-nowrap rounded-xl border px-2 text-[11px] font-semibold transition-colors sm:text-xs ${
+                  className={`min-h-[36px] whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors ${
                     statusFilter === 'all'
                       ? 'border-[#8F9A3C] bg-[#8F9A3C] text-white'
                       : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
@@ -582,20 +623,30 @@ export function CustomersPage({
                 >
                   {t.all}
                 </button>
-                {statusOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setStatusFilter(opt.id)}
-                    className={`min-h-[36px] whitespace-nowrap rounded-xl border px-2 text-[11px] font-semibold transition-colors sm:text-xs ${
-                      statusFilter === opt.id
-                        ? 'border-[#8F9A3C] bg-[#8F9A3C] text-white'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                {statusOptions.map((opt) => {
+                  const active = statusFilter === opt.id;
+                  const activeClass =
+                    opt.id === 'invalid'
+                      ? 'border-[#B42336] bg-[#B42336] text-white'
+                      : 'border-[#8F9A3C] bg-[#8F9A3C] text-white';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setStatusFilter(opt.id)}
+                      className={`inline-flex min-h-[36px] items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                        active
+                          ? activeClass
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.id === 'invalid' && (
+                        <UserX className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -706,6 +757,18 @@ export function CustomersPage({
                             </span>
                           );
                         })()}
+                        {(() => {
+                          const srcMeta = getSourceMeta(customer.source);
+                          if (!srcMeta) return null;
+                          const SrcIcon = srcMeta.icon;
+                          return (
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#5C6423]">
+                              <span aria-hidden="true" className="text-slate-400">·</span>
+                              <SrcIcon className="h-3 w-3 shrink-0" />
+                              <span>{srcMeta.label}</span>
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -775,8 +838,14 @@ export function CustomersPage({
                     </div>
                   </div>
 
-                  {/* Status Buttons Row: 未销售 | 销售中 | 已成交 */}
-                  <div className="mt-3 grid grid-cols-3 gap-2">
+                  {/* Status Buttons Row: 未销售 | 销售中 | 已成交 | 无效客户 (single row) */}
+                  <div
+                    className={`mt-3 grid gap-1.5 sm:grid-cols-4 sm:gap-2 ${
+                      lang === 'zh'
+                        ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.32fr)]'
+                        : 'grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_minmax(0,0.9fr)_minmax(0,1.05fr)]'
+                    }`}
+                  >
                     {statusOptions.map((opt) => {
                       const active = customer.status === opt.id;
                       let btnClass =
@@ -790,15 +859,21 @@ export function CustomersPage({
                       } else if (active && opt.id === 'closed') {
                         btnClass =
                           'border-[#8F9A3C] bg-[#8F9A3C] text-white';
+                      } else if (active && opt.id === 'invalid') {
+                        btnClass =
+                          'border-[#B42336] bg-[#B42336] text-white';
                       }
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => handleStatusChange(customer, opt.id)}
-                          className={`min-h-[38px] whitespace-nowrap rounded-xl border px-2 text-xs font-semibold transition-colors ${btnClass}`}
+                          className={`inline-flex min-h-[38px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-1.5 text-[12px] font-semibold tracking-tight transition-colors sm:gap-1.5 sm:px-2.5 sm:tracking-normal ${btnClass}`}
                         >
-                          {opt.label}
+                          {opt.id === 'invalid' && (
+                            <UserX className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+                          )}
+                          <span>{opt.label}</span>
                         </button>
                       );
                     })}
@@ -815,9 +890,9 @@ export function CustomersPage({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 sm:p-4">
           <form
             onSubmit={handleSaveCustomer}
-            className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl sm:rounded-3xl"
+            className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:rounded-3xl"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-3.5">
               <h3 className="whitespace-nowrap text-[15px] font-semibold text-slate-900">
                 {modalMode.kind === 'edit' ? t.editCustomer : t.addCustomer}
               </h3>
@@ -831,7 +906,7 @@ export function CustomersPage({
               </button>
             </div>
 
-            <div className="space-y-3 px-5 py-4">
+            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
               <div>
                 <label className="mb-1 block whitespace-nowrap text-xs font-medium text-slate-600">
                   {t.companyNameField}
@@ -900,9 +975,44 @@ export function CustomersPage({
 
               <div>
                 <label className="mb-1 block whitespace-nowrap text-xs font-medium text-slate-600">
+                  {t.customerSourceField}
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {sourceOptions.map((opt) => {
+                    const active = formSource === opt.id;
+                    const Icon = opt.icon;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setFormSource((prev) => (prev === opt.id ? '' : opt.id))
+                        }
+                        className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-[#8F9A3C] bg-[#F3F5E7] text-[#5C6423]'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block whitespace-nowrap text-xs font-medium text-slate-600">
                   {t.statusFilterLabel}
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div
+                  className={`grid gap-1.5 sm:grid-cols-4 sm:gap-2 ${
+                    lang === 'zh'
+                      ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.32fr)]'
+                      : 'grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_minmax(0,0.9fr)_minmax(0,1.05fr)]'
+                  }`}
+                >
                   {statusOptions.map((opt) => {
                     const active = formStatus === opt.id;
                     let btnClass =
@@ -914,15 +1024,20 @@ export function CustomersPage({
                         'border-[#E5B85B] bg-[#FFF7E6] text-[#9B6A12]';
                     } else if (active && opt.id === 'closed') {
                       btnClass = 'border-[#8F9A3C] bg-[#8F9A3C] text-white';
+                    } else if (active && opt.id === 'invalid') {
+                      btnClass = 'border-[#B42336] bg-[#B42336] text-white';
                     }
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => setFormStatus(opt.id)}
-                        className={`min-h-[40px] whitespace-nowrap rounded-xl border px-2 text-xs font-semibold transition-colors ${btnClass}`}
+                        className={`inline-flex min-h-[40px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-1.5 text-[12px] font-semibold tracking-tight transition-colors sm:gap-1.5 sm:px-2 sm:tracking-normal ${btnClass}`}
                       >
-                        {opt.label}
+                        {opt.id === 'invalid' && (
+                          <UserX className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+                        )}
+                        <span>{opt.label}</span>
                       </button>
                     );
                   })}
@@ -936,7 +1051,7 @@ export function CustomersPage({
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3">
               <div>
                 {modalMode.kind === 'add' && (
                   <button
